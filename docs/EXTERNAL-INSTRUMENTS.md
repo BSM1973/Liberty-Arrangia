@@ -62,7 +62,11 @@ externes restent gérés par l’instrument et doivent être disponibles sur le 
 Les snapshots **Save/Save as…** de l’interface et l’export JSON stockent
 l’arrangement musical ; ils ne transportent pas les états binaires des plugins.
 Ils ne remplacent donc pas l’enregistrement du projet dans le DAW.
-L’application autonome n’ajoute pas de format de projet portable pour ces états.
+Dans l’application autonome, le menu natif **Options → Save current state…**
+enregistre l’état complet, avec les instruments et leurs réglages. Utiliser
+**Options → Load a saved state…** pour le rouvrir ; les plugins et leurs banques
+doivent rester installés. Ces commandes sont distinctes des snapshots musicaux
+Save/Save as… affichés dans l’interface ARRANGIA.
 
 Chaque état de plugin est limité à 32 Mio. Si une capture d’état échoue ou dépasse
 cette limite, ARRANGIA signale le problème et conserve son dernier état complet
@@ -70,7 +74,8 @@ disponible, au lieu de produire volontairement une sauvegarde partielle.
 
 ## Compatibilité et portée des contrôles
 
-- VST3 natifs sur Windows x64 et Mac ; Audio Units sur Mac.
+- VST3 natifs sur Windows x64 et Mac ; Audio Units classiques (AUv2) sur Mac.
+  Les extensions AUv3 ne font pas partie du scan de cette version.
 - Plugin et processus ARRANGIA doivent partager une architecture compatible.
   Un processus Apple Silicon ne peut pas charger directement un VST3 Intel seul.
 - Le rack accueille les instruments avec entrée MIDI et sortie audio mono ou

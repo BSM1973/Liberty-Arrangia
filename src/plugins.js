@@ -188,7 +188,7 @@
       (filtered.length > visible.length ? '<p class="plugin-catalog-count">Showing the first 250 matches. Refine the search to find another instrument.</p>' : '') +
       '</section></div><footer class="plugin-dialog-footer"><div><p class="plugin-selection">' +
       (selected ? '<strong>' + e(selected.name) + '</strong><span>' + e(selected.manufacturer + ' · ' + A.pluginFormatLabel(selected.format)) + '</span>' : '<span>Select an installed instrument to load it.</span>') + '</p>' +
-      '<p class="plugin-session-note">Loading selects Local instrument. Plug-in states are saved in the native host project, not in arrangement snapshots or JSON exports.</p></div>' +
+      '<p class="plugin-session-note">Loading selects Local instrument. Plug-in states are saved in your DAW project or standalone Options → Save current state…, not in arrangement snapshots or JSON exports.</p></div>' +
       button(busy ? 'Loading…' : occupied ? 'Replace instrument' : 'Load instrument', { action: 'plugin-load', value: id,
         className: 'primary', attrs: 'id="plugin-load" ' + disabled(supported && !!selected && !busy && !state.scanning) }) + '</footer></section></div>';
   };

@@ -200,7 +200,7 @@
             '<p class="settings-playback-copy">Press Play in the standalone app or browser preview; ARRANGIA in a DAW follows its transport. The Band switch silences accompaniment without moving the playhead. Each musician can use an internal synth or one hosted instrument in the native app.</p></section>' +
           '<section class="settings-midi"><h3 class="panel-section-title">EXTERNAL MIDI / MUSICIAN ROUTING</h3>' +
             '<div class="settings-routing">' + routing + '</div>' +
-            '<p class="settings-routing-note">Local instrument uses the internal synth or the plug-in chosen with Plugin… on that musician’s strip. MIDI to DAW keeps the local instrument silent; Local + MIDI uses both paths. DAW MIDI channel affects external output; a hosted instrument receives its own part on channel 1. This browser preview cannot load VST3 or AU instruments.</p></section>' +
+            '<p class="settings-routing-note">Local instrument uses the internal synth or the plug-in chosen with Plugin… on that musician’s strip. MIDI to DAW keeps the local instrument silent; Local + MIDI uses both paths. DAW MIDI channel affects external output; a hosted instrument receives its own part on channel 1. Installed VST3 and AU instruments can be loaded in the native ARRANGIA app or plug-in.</p></section>' +
           '<section class="settings-session"><h3 class="panel-section-title">SESSION STATE</h3>' +
             '<p>Export arrangement and mixer settings as JSON, or export a MIDI file with one track per musician. Hosted plug-in states belong to the native host project and are not included in JSON exports or arrangement snapshots.</p>' +
             '<div class="settings-session-actions">' +

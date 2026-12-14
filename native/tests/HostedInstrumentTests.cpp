@@ -640,3 +640,9 @@ private:
 };
 
 START_JUCE_APPLICATION (ArrangiaHostedTestApplication)
+
+#if JucePlugin_Build_Standalone && JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP
+// This independent test app does not link JUCE's Standalone wrapper, which
+// normally supplies main/WinMain for a custom plug-in application.
+JUCE_MAIN_FUNCTION_DEFINITION
+#endif
