@@ -4,7 +4,8 @@
   const e=A.escape, button=A.button, select=A.select, range=A.range;
   const root=document.getElementById('arrangia');
   const dialogRoot=document.getElementById('dialog-root');
-  const store=A.createStore(); A.store=store;
+  // Each native instance restores its own DAW state, never another WebView's localStorage.
+  const store=A.createStore(globalThis.__JUCE__?.backend?{storage:false}:{}); A.store=store;
   const ui={sidebarQuery:'',sidebarGenre:'all',sidebarTempo:'all',sidebarFavorites:false,styleQuery:'',styleGenre:'all',styleTempo:'all',styleMood:'all',styleFavorites:false,presetQuery:'',presetGroup:'All sessions',presetFavorites:false,repeatLength:2,chordDraft:null,toastTimer:null};
   let suppressRender=false, lastFocus=null, dialogKind=null;
   let previewStarting=false, previewRequest=0, playbackMarker=null;
@@ -27,23 +28,30 @@
       '<label class="preview-compact-tempo">BPM<input type="number" min="20" max="300" step="1" data-bind="bpm" aria-label="Preview tempo in BPM" value="'+e(s.bpm)+'"></label></div>';
   }
   function updatePreviewTransport(status){
-    status=status||A.preview?.getStatus()||{playing:false};
     const host=store.isEngineConnected();
+    status=status||(host?lastTelemetry:A.preview?.getStatus())||{playing:false};
+    const daw=host&&!A.nativeHost?.standalone;
     const play=root.querySelector('[data-action="preview-toggle"]');
     if(play){
-      play.disabled=host||previewStarting;
+      play.disabled=daw||previewStarting;
       play.classList.toggle('active',!!status.playing);
       play.setAttribute('aria-pressed',String(!!status.playing));
-      play.setAttribute('aria-label',host?'Preview unavailable while a host is connected':status.playing?'Stop audio preview':'Start audio preview');
-      play.title=host?'Use the connected DAW transport.':'Play the arrangement with the built-in synthesized instruments';
-      play.innerHTML=A.icon(status.playing?'stop':'play')+'<span>'+(host?'DAW':previewStarting?'Starting':status.playing?'Playing':'Play')+'</span>';
+      play.setAttribute('aria-label',daw?'Playback follows the connected DAW':status.playing?'Stop audio preview':'Start audio preview');
+      play.title=daw?'Use the connected DAW transport.':'Play the arrangement with the built-in synthesized instruments';
+      play.innerHTML=A.icon(status.playing?'stop':'play')+'<span>'+(daw?'DAW':previewStarting?'Starting':status.playing?'Playing':'Play')+'</span>';
     }
     const stop=root.querySelector('[data-action="preview-stop"]');
-    if(stop)stop.disabled=host;
+    if(stop)stop.disabled=daw;
     const label=document.getElementById('transport-label');
-    if(label)label.textContent=host?'DAW TRANSPORT':status.playing?'BAR '+String((Number(status.barIndex)||0)+1).padStart(2,'0')+' · '+String((Number(status.step)||0)+1).padStart(2,'0')+'/16':'PREVIEW TRANSPORT';
+    if(label)label.textContent=daw?'DAW TRANSPORT':status.playing?'BAR '+String((Number(status.barIndex)||0)+1).padStart(2,'0')+' · '+String((Number(status.step)||0)+1).padStart(2,'0')+'/16':'PREVIEW TRANSPORT';
+    root.querySelectorAll('input[data-bind="bpm"]').forEach(input=>{
+      input.readOnly=daw;
+      input.title=daw?'Tempo follows the DAW.':'Preview tempo in quarter notes per minute';
+      if(daw&&Number.isFinite(status.bpm)&&status.bpm>0)input.value=String(Math.round(status.bpm*100)/100);
+    });
   }
   async function togglePreview(){
+    if(A.nativeHost?.standalone){A.nativeHost.send(lastTelemetry.playing?'preview-stop':'preview-play');return;}
     if(store.isEngineConnected()){toast('Use the transport in your connected host.');return;}
     if(A.preview?.getStatus().playing||previewStarting){stopPreview();return;}
     if(!A.preview){toast('Audio preview is unavailable in this browser.');return;}
@@ -61,6 +69,10 @@
     previewRequest++;previewStarting=false;
     A.preview?.stop();
     A.updateTelemetry?.({});updatePreviewTransport();
+  }
+  function stopTransport(){
+    if(A.nativeHost?.standalone){A.nativeHost.send('preview-stop');return;}
+    stopPreview();
   }
   function renderHeader(s){
     const sessions=[...A.PRESETS,...(s.snapshots||[])].map(p=>({value:p.id,label:p.name}));
@@ -134,18 +146,19 @@
   function saveDialog(){lastFocus=document.activeElement;dialogKind='save';const s=store.getState();dialogRoot.innerHTML='<div class="dialog-backdrop"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><h2 id="dialog-title">Save musical session</h2><p>Keep this arrangement, its musician settings and mixer balance as your own snapshot.</p><label class="field" for="snapshot-name"><span class="field-label">Session name</span><input type="text" id="snapshot-name" maxlength="100" value="'+e(s.sessionName)+'" autocomplete="off"></label><div class="dialog-actions">'+button('Cancel',{action:'close-dialog'})+button('Save session',{action:'confirm-save',className:'primary'})+'</div></section></div>';const input=document.getElementById('snapshot-name');input.focus();input.select();}
   function closeDialog(){dialogRoot.innerHTML='';dialogKind=null;if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true});else root.querySelector('[data-action="save-session"]')?.focus({preventScroll:true});}
   function resetDialog(){lastFocus=document.activeElement;dialogKind='reset';dialogRoot.innerHTML='<div class="dialog-backdrop"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><h2 id="dialog-title">Reset the current session?</h2><p>Return to the first arrangement. Save a snapshot first if you want to keep your current changes.</p><div class="dialog-actions">'+button('Cancel',{action:'close-dialog'})+button('Reset session',{action:'confirm-reset',className:'primary'})+'</div></section></div>';dialogRoot.querySelector('button').focus();}
-  function exportState(){const blob=new Blob([store.serialize()],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='ARRANGIA-session.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);toast('Session exported.');}
+  function exportState(){if(A.nativeHost){A.nativeHost.exportFile('ARRANGIA-session.json',new TextEncoder().encode(store.serialize()));return;}const blob=new Blob([store.serialize()],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='ARRANGIA-session.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);toast('Session exported.');}
   function exportMIDI(){
     const bytes=A.exportMIDI(store.getState());
+    if(A.nativeHost){A.nativeHost.exportFile('ARRANGIA-arrangement.mid',bytes);return;}
     const url=URL.createObjectURL(new Blob([bytes],{type:'audio/midi'}));
     const link=document.createElement('a');link.href=url;link.download='ARRANGIA-arrangement.mid';link.click();
     setTimeout(()=>URL.revokeObjectURL(url),2000);
     toast('MIDI exported · six musician tracks, tempo and chord markers.');
   }
-  function importState(){const input=document.createElement('input');input.type='file';input.accept='.json,application/json';input.addEventListener('change',async()=>{const file=input.files?.[0];if(!file)return;if(file.size>2*1024*1024){toast('Choose an ARRANGIA session smaller than 2 MB.');return;}try{const result=store.restore(await file.text());if(result===false)throw new Error('Invalid session');ui.chordDraft=null;render();toast('Session restored.');}catch{toast('This file is not a valid ARRANGIA session.');}});input.click();}
+  function importState(){if(A.nativeHost){A.nativeHost.importSession();return;}const input=document.createElement('input');input.type='file';input.accept='.json,application/json';input.addEventListener('change',async()=>{const file=input.files?.[0];if(!file)return;if(file.size>8*1024*1024){toast('Choose an ARRANGIA session smaller than 8 MB.');return;}try{const result=store.restore(await file.text());if(result===false)throw new Error('Invalid session');ui.chordDraft=null;render();toast('Session restored.');}catch{toast('This file is not a valid ARRANGIA session.');}});input.click();}
   const actions={
     'preview-toggle':togglePreview,
-    'preview-stop':stopPreview,
+    'preview-stop':stopTransport,
     tab(value){if(A.TABS.includes(value)){ui.chordDraft=null;set('activeTab',value);}},
     'select-bar'(value){ui.chordDraft=null;set('selectedBar',Number(value));},
     'apply-chord':applyChord,
@@ -173,7 +186,7 @@
     'confirm-save'(){const name=document.getElementById('snapshot-name')?.value.trim();if(!name){document.getElementById('snapshot-name')?.focus();return;}try{store.saveSnapshot(name);closeDialog();toast('Session saved: '+name);}catch(error){toast(error.message||'Unable to save session.');}},
     'close-dialog':closeDialog,
     'reset-session':resetDialog,
-    'confirm-reset'(){stopPreview();ui.chordDraft=null;store.reset();closeDialog();toast('First session restored.');},
+    'confirm-reset'(){stopTransport();ui.chordDraft=null;store.reset();closeDialog();toast('First session restored.');},
     'export-state':exportState,'import-state':importState,'export-midi':exportMIDI,
     'reset-midi'(id){store.dispatch('reset-midi',{musician:id||store.getState().selectedMusician});toast(store.isEngineConnected()?'MIDI reset sent to engine.':'MIDI reset requested. Connect the host engine to send notes-off.');},
     step(value){const [lane,indexText]=value.split(':');const index=Number(indexText);const s=store.getState();if(!s.patterns[lane]||index<0||index>=16)return;set('patterns.'+lane+'.'+index,s.patterns[lane][index]>0?0:96);}
@@ -211,7 +224,7 @@
   // The host and the preview use the same display path; meters measure audio.
   A.updateTelemetry=(values={})=>{
     const {left=0,right=0,playing=false,clip=false,activity={},barIndex=0,step=0}=values;
-    lastTelemetry={left,right,playing,clip,activity,barIndex,step};
+    lastTelemetry={left,right,playing,clip,activity,barIndex,step,bpm:values.bpm};
     [['meter-left',left],['meter-right',right]].forEach(([id,value])=>{const el=document.getElementById(id);if(el)el.style.height=Math.max(0,Math.min(1,Number(value)||0))*100+'%';});
     const led=document.getElementById('transport-led');if(led)led.classList.toggle('active',!!playing);
     const clipLed=document.getElementById('clip-led');if(clipLed)clipLed.style.background=clip?'#d56a64':'';
@@ -223,6 +236,7 @@
       root.querySelectorAll('[data-step-index]').forEach(el=>el.classList.toggle('is-playing',!!playing&&Number(el.dataset.stepIndex)===step));
       updatePreviewTransport(lastTelemetry);
     }
+    if(store.isEngineConnected())updatePreviewTransport(lastTelemetry);
   };
   A.preview=typeof A.createAudioPreview==='function'?A.createAudioPreview(store,{
     onTelemetry:values=>A.updateTelemetry(values),

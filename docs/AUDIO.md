@@ -68,4 +68,4 @@ La synthèse et le rendu offline reposent sur les primitives de la [Web Audio AP
 
 ## Ce qui reste natif
 
-Cette version ne compile pas d’AU/VST3, ne charge pas de plugins tiers, ne suit pas le transport d’un DAW et n’émet pas de messages MIDI vers ses pistes en temps réel. Le pont d’intégration conserve ces points de raccordement. L’export MIDI permet déjà de reprendre les notes dans un séquenceur ; la sauvegarde JSON conserve les réglages complets de l’interface.
+Le moteur navigateur décrit ici ne charge pas de plugins tiers, ne suit pas directement le transport d’un DAW et n’émet pas de messages MIDI vers ses pistes en temps réel. Il offre l’export MIDI et la sauvegarde JSON. Depuis 0.3.0, une version **AU / VST3 / Standalone** utilise la même interface avec un moteur C++ distinct, le transport hôte et une sortie MIDI : voir [le guide natif](../native/README.md). Sa connexion coupe automatiquement la préécoute Web Audio.

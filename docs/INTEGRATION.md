@@ -4,7 +4,7 @@
 
 L’interface est construite en HTML, CSS et JavaScript classique. Elle peut être ouverte directement ou chargée dans une WebView. Le dépôt de départ ne contenait que son README : aucun code DSP, SDK PluginMaker, wrapper AU/VST3 ou protocole de communication existant n’a été importé.
 
-Le modèle local fournit les contrôles, accords, patterns, styles, snapshots et changements d’état. Un moteur Web Audio nouvellement écrit lit ces données pour la préécoute autonome. Le futur moteur natif reste responsable du rendu dans le DAW, du transport hôte, des événements MIDI et de la sauvegarde du plugin.
+Le modèle local fournit les contrôles, accords, patterns, styles, snapshots et changements d’état. Un moteur Web Audio lit ces données pour la préécoute navigateur. Depuis 0.3.0, le processeur JUCE dans `native/` assure le rendu C++, le transport hôte, le MIDI, l’automation et la sauvegarde du plugin. Les deux moteurs utilisent la même définition des accords et des patterns.
 
 ## Chargement
 
@@ -13,11 +13,13 @@ Le document source charge les fichiers dans cet ordre :
 1. `src/data.js`
 2. `src/model.js`
 3. `src/score.js`
-4. `src/midi.js`
-5. `src/audio.js`
-6. `src/controls.js`
-7. `src/panels.js`
-8. `src/app.js`
+4. `src/native-session.js`
+5. `src/midi.js`
+6. `src/audio.js`
+7. `src/controls.js`
+8. `src/panels.js`
+9. `src/app.js`
+10. `src/native-host.js`
 
 Les modules partagent le namespace `globalThis.Arrangia`. Après l’initialisation, `Arrangia.store` désigne le store affiché par l’application.
 
@@ -155,22 +157,40 @@ Les sources utilisent les identifiants `internal`, `external` et `both`.
 | Organ | 5 |
 | Lead | 6 |
 
-L’interface stocke le canal, l’octave, la vélocité et la tessiture de chaque musicien. Ces champs ne constituent pas une preuve d’émission MIDI ni de compatibilité de routage avec un DAW.
+L’interface stocke le canal, l’octave, la vélocité et la tessiture de chaque musicien. Le processeur natif applique ces champs à sa sortie MIDI. La prise en charge du MIDI émis par un instrument dépend des possibilités du DAW ; les tests du processeur vérifient les événements produits sans établir de compatibilité universelle avec tous les hôtes.
 
 Le moteur connecté doit traiter les changements de source et les commandes de remise à zéro des notes : libérer les voix actives, émettre les note-off nécessaires et éviter le doublage interne lorsque la source choisie est External MIDI. Both représente un choix explicite de superposition. Un changement de canal doit également libérer les notes sur leur ancien canal.
 
-## Raccordements à terminer avec le moteur réel
+## Pont natif JUCE
 
-- Mapper les identifiants de paramètres à ceux du plugin existant, avec les plages et unités correspondantes.
-- Relier Generate, Variation, les régénérations individuelles et Freeze au générateur natif.
-- Transmettre les événements de la grille de pas au modèle musical utilisé pour le rendu.
-- Reprendre le tempo, la position et l’état du transport du DAW ; le transport de préécoute navigateur est indépendant et s’arrête à la connexion de l’adaptateur.
-- Alimenter les indicateurs d’activité et les vumètres depuis des mesures réelles.
-- Relier les changements de paramètres au mécanisme d’automation du wrapper.
-- Inclure les accords, arrangements, graines et réglages dans l’état sauvegardé par le plugin.
-- Vérifier lecture/arrêt, silence, note-off, routage MIDI, réouverture de projet et automation dans les hôtes ciblés.
+`src/native-host.js` s’active uniquement si `window.__JUCE__.backend` est présent. Il utilise `emitEvent` et `addEventListener`, fournis par JUCE. Le HTML et les polices sont servis depuis les données binaires embarquées ; la WebView autorise seulement la navigation vers ces ressources locales.
 
-Les tests du dépôt couvrent l’interface et son modèle local. Une réussite de ces tests ne vaut pas validation audio ou certification AU/VST3.
+| Événement | Direction | Données |
+| --- | --- | --- |
+| `arrangia:command` | UI → C++ | Commande, état, révision UI et partition si elle a changé. |
+| `arrangia:host-state` | C++ → UI | `{ state, ack }`, avec les valeurs actuelles des paramètres natifs. |
+| `arrangia:telemetry` | C++ → UI | Niveaux, activité, transport, mesure, pas et BPM hôte. |
+| `arrangia:import-session` | C++ → UI | Texte du fichier choisi par l’utilisateur, puis validé par le modèle. |
+| `arrangia:file-saved` | C++ → UI | Confirmation d’écriture après la boîte de dialogue de sauvegarde. |
+| `arrangia:host-error` | C++ → UI | Message d’erreur de l’opération. |
+
+La demande initiale `request-state` restaure la session du processeur. Les mises à jour entrantes n’émettent aucune nouvelle commande. Une révision UI permet d’ignorer un ancien écho pendant un geste récent. Dans l’application autonome, `preview-play` et `preview-stop` pilotent le transport natif ; dans le plugin, le bouton indique **DAW** et la lecture suit l’hôte. Fermer ou masquer l’éditeur ne demande jamais l’arrêt du moteur natif.
+
+### Partition et audio
+
+`Arrangia.compileNativeScore(state)` valide et copie la session, puis transforme les événements du générateur commun en positions et durées exprimées en **noires**. Le schéma est `{ version: 1, beatsPerBar, bars: [{ musicians: [bool × 6], events: [{ beat, duration, musician, note, velocity }] }] }`. Le musicien est un index de 0 à 5 dans l’ordre batterie, basse, piano, guitare, orgue, soliste.
+
+La compilation conserve tous les événements et les masques de section. Mute, Solo, Band, sources, transposition et paramètres MIDI sont appliqués par le processeur à la lecture. Déplacer un fader ne régénère donc pas la partition. Les accords, pas, registres, modes de jeu, paramètres d’expression ou métrique provoquent son recalcul. Generate et Variation restent des actions explicites dans l’éditeur ; une fois la partition transférée, la lecture ne dépend plus de JavaScript.
+
+L’humanisation est déterministe : la partition native conserve le cycle compilé à chaque boucle. La préécoute navigateur peut faire varier l’humanisation d’un cycle à l’autre. Les profils sonores natifs reproduisent les familles de la préécoute, sans prétendre produire des échantillons identiques entre C++ et Web Audio.
+
+Le processeur suit le BPM, la position PPQ et l’état de lecture de `AudioPlayHead`, boucle sur la longueur de l’arrangement et libère les notes aux arrêts ou changements de position. Les paramètres natifs de mixage et de routage sont accessibles à l’automation via `AudioProcessorValueTreeState`. L’état hôte comprend la session, ses snapshots et la partition compilée ; il peut être restauré et joué sans ouvrir l’éditeur.
+
+### Vérifications
+
+Les tests JavaScript contrôlent le modèle, la compilation des partitions, le pont de synchronisation et l’interface. Les tests C++ contrôlent le DSP portable et le véritable `processBlock` avec un hôte de test : transport, signal, automation, MIDI et rappel d’état sans éditeur. Le workflow macOS valide aussi le wrapper Audio Unit avec `auval`. La validation pratique des interfaces et du routage dans chaque DAW reste distincte de ces tests automatisés.
+
+Voir [le guide natif](../native/README.md) pour les prérequis, sorties de compilation et installations.
 
 ## Préécoute navigateur
 

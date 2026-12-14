@@ -4,7 +4,15 @@
 
 Reconstruction de l’interface d’après les huit captures de référence, en graphite, cuivre et ivoire. Le bandeau de session, le navigateur de styles et les six cartes de musiciens restent communs à tous les écrans. La résolution visuelle de référence est **1728 × 1138 pixels**.
 
-Le dépôt contient l’interface interactive, son modèle d’état et un **moteur de préécoute sonore autonome** : batterie, basse, piano, guitare, orgue et soliste sont synthétisés dans le navigateur, sans échantillons externes. Le moteur de préécoute est nouvellement écrit. Le code DSP et le projet PluginMaker d’origine n’ont pas été fournis ; cette version ne contient pas encore de binaire AU/VST3 ni de transport DAW natif.
+Le dépôt contient l’interface interactive, son modèle d’état, un **moteur de préécoute navigateur** et, depuis **0.3.0**, un **instrument natif AU / VST3 / Standalone**. Batterie, basse, piano, guitare, orgue et soliste sont synthétisés sans échantillons externes. Les moteurs ont été écrits pour ce projet : le code DSP et le projet PluginMaker d’origine n’ont pas été fournis.
+
+## Utiliser le plugin natif
+
+Le workflow [Native AU VST3 and Standalone](https://github.com/BSM1973/Liberty-Arrangia/actions/workflows/native.yml) produit les archives macOS universelles **Intel + Apple Silicon** et Windows **x64** après les tests du moteur et du processeur. L’archive macOS contient l’Audio Unit, le VST3 et l’application autonome ; celle de Windows contient le VST3 et l’application autonome.
+
+Dans un DAW, charger ARRANGIA sur une piste instrument puis démarrer le transport de l’hôte. Le plugin suit sa position musicale et son tempo ; le moteur C++ continue de fonctionner lorsque l’éditeur est fermé. Dans l’application autonome, choisir le périphérique audio dans les réglages de l’application et utiliser **Play**.
+
+Les binaires sont des versions de développement **sans signature de distribution ni notarisation**. Les dossiers d’installation, prérequis, commandes de compilation et périmètre des tests figurent dans [le guide natif](native/README.md).
 
 ## Ouvrir l’interface
 
@@ -33,7 +41,9 @@ Les **50 styles et 100 sessions sont des données de prévisualisation reconstru
 
 Les commandes Generate et Variation produisent des patterns déterministes. Freeze conserve les pas du musicien concerné. La préécoute lit ces mêmes pas, suit les accords de chaque mesure et respecte les musiciens activés dans chaque section. La hauteur des pas règle leur vélocité ; les notes des parties mélodiques sont choisies dans l’accord courant. La ligne Harmony est un repère de l’interface ; les accords se modifient dans Song Architect.
 
-La préécoute démarre uniquement après une action sur **Play**. Les vumètres mesurent le signal de sortie. **Band**, **Mute**, **Solo**, le volume et le panoramique agissent sur le son. Une source **External MIDI** coupe l’instrument interne ; le navigateur n’émet pas de MIDI en direct vers un DAW. L’export **Settings → Export MIDI** crée un vrai fichier `.mid` à six pistes pour reprendre les notes dans le séquenceur. **Both / Layer** conserve le son interne et mémorise le choix de routage. Les paramètres nommés MIDI restent réservés au futur raccordement natif.
+La préécoute démarre uniquement après une action sur **Play**. Les vumètres mesurent le signal de sortie. **Band**, **Mute**, **Solo**, le volume et le panoramique agissent sur le son. L’export **Settings → Export MIDI** crée un fichier `.mid` à six pistes pour reprendre les notes dans le séquenceur.
+
+Dans le plugin natif, **External MIDI** envoie les notes du musicien vers la sortie MIDI du plugin et coupe son instrument interne ; **Both / Layer** conserve les deux. Canaux, octave, vélocité et tessiture MIDI s’appliquent à cette sortie. La réception des événements d’un instrument dépend des possibilités de routage du DAW. Dans le navigateur, ces choix restent enregistrés et sont pris en compte par l’export MIDI ; il n’y a pas d’émission MIDI en direct.
 
 Un fichier MIDI de la première session est inclus dans [`examples/ARRANGIA-first-session.mid`](examples/ARRANGIA-first-session.mid).
 
@@ -41,7 +51,7 @@ Le détail du fonctionnement sonore, des changements pendant la lecture et des l
 
 ## Sauvegarde et clavier
 
-Les réglages et snapshots sont conservés dans le stockage local du navigateur lorsqu’il est disponible. L’export JSON de **Settings** permet de conserver un fichier transportable, puis de le réimporter. Si le navigateur refuse le stockage local, l’interface reste utilisable pendant la session ; un export JSON permet de garder le travail.
+Dans le navigateur, les réglages et snapshots sont conservés dans le stockage local lorsqu’il est disponible. Dans le plugin natif, chaque instance les enregistre dans l’état du projet DAW, avec sa partition compilée et ses paramètres. L’éditeur restaure cet état à son ouverture et ne lit pas le stockage d’une autre instance. L’export JSON de **Settings** permet aussi de conserver un fichier transportable, puis de le réimporter. Les exports et imports natifs ouvrent les boîtes de dialogue du système.
 
 - **Tab / Maj + Tab** : parcourir les contrôles.
 - **Flèches gauche/droite, Home et End sur la navigation** : changer d’onglet.
@@ -52,7 +62,7 @@ Les réglages et snapshots sont conservés dans le stockage local du navigateur 
 
 ## Développement
 
-**Node.js 22 ou plus récent** suffit. Le build et les tests du modèle ne nécessitent aucune dépendance npm.
+**Node.js 22 ou plus récent** suffit pour la version navigateur. Le build HTML et les tests du modèle ne nécessitent aucune dépendance npm. Le plugin natif utilise aussi CMake, JUCE et un compilateur C++17 ; voir [native/README.md](native/README.md).
 
 ```bash
 npm run dev
@@ -65,7 +75,7 @@ npm test
 npm run build
 ```
 
-Le build vérifie la syntaxe des scripts, incorpore les ressources et écrit deux documents identiques : `dist/ARRANGIA.html` pour l’ouverture directe et `dist/index.html` pour un hébergement statique éventuel. Le workflow GitHub construit ces fichiers et conserve un artefact ; il ne publie pas de site et ne compile pas de plugin natif.
+Le build vérifie la syntaxe des scripts, incorpore les ressources et écrit deux documents identiques : `dist/ARRANGIA.html` pour l’ouverture directe et `dist/index.html` pour un hébergement statique éventuel. Le workflow UI conserve ces fichiers et ses contrôles dans des artefacts ; le workflow natif construit les plugins séparément. Aucun de ces workflows ne publie de site ou de release.
 
 ### Vérification dans un navigateur
 
@@ -90,6 +100,8 @@ Si Chromium est déjà installé, son chemin peut être fourni dans la variable 
 | `src/score.js` | Conversion déterministe des accords, mesures et pas en notes datées. |
 | `src/midi.js` | Export MIDI type 1 avec six pistes, tempo, canaux et notes terminées. |
 | `src/audio.js` | Synthèse, effets, planification audio, préécoute et rendu PCM. |
+| `src/native-session.js` | Partition pour le processeur C++, exprimée en temps musicaux. |
+| `src/native-host.js` | Pont local JUCE, restauration d’instance, transport et fichiers. |
 | `src/controls.js` | Boutons, sélecteurs, champs et curseurs partagés. |
 | `src/panels.js` | Panneaux Band, Performance, Mixer et Settings. |
 | `src/app.js` | Structure commune, autres écrans et interactions. |
@@ -97,12 +109,14 @@ Si Chromium est déjà installé, son chemin peut être fourni dans la variable 
 | `assets/` | Polices Inter embarquées et leur licence. |
 | `scripts/` | Serveur de développement et construction autonome. |
 | `tests/` | Tests du modèle et contrôle facultatif du navigateur. |
+| `native/` | Moteur C++, processeur JUCE, éditeur intégré et tests natifs. |
+| `CMakeLists.txt` | Compilation des instruments macOS et Windows. |
 
 ## Connexion au plugin
 
 L’interface expose `window.Arrangia.store` et `window.Arrangia.connectEngine(adapter)`. Le moteur peut recevoir les commandes de l’UI et renvoyer son état validé, sans dépendance à une technologie de WebView particulière.
 
-Le contrat, les exemples et les responsabilités du côté natif sont décrits dans [le guide d’intégration](docs/INTEGRATION.md). Le transport DAW, les événements MIDI, l’automation et la sauvegarde dans un projet hôte devront être reliés et testés dans le plugin natif. Lorsqu’un adaptateur hôte est connecté, la préécoute navigateur s’arrête et son bouton Play est désactivé pour éviter de superposer les deux transports. Le moteur Web Audio ne vaut pas validation d’un plugin AU/VST3.
+Le contrat et l’intégration JUCE sont décrits dans [le guide d’intégration](docs/INTEGRATION.md). Lorsqu’un adaptateur hôte est connecté, la préécoute Web Audio s’arrête. Le bouton affiche **DAW** dans le plugin et reste disponible pour le transport C++ de l’application autonome. Les tests natifs vérifient le véritable processeur sans éditeur ; macOS exécute aussi `auval` sur l’Audio Unit construit. Ces contrôles ne remplacent pas un essai du projet dans chaque DAW et sur un poste physique.
 
 ## Polices
 

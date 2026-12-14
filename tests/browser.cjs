@@ -346,6 +346,50 @@ async function run() {
   await offline.close();
   checked('The standalone HTML opens from file:// and remains interactive with networking disabled.');
 
+  // Exercise the real UI with JUCE's documented low-level bridge shape. The
+  // compiled processor is checked separately by CTest on macOS and Windows.
+  for (const nativeStandalone of [true, false]) {
+    const nativeContext = await browser.newContext({ viewport: { width: 1280, height: 850 }, offline: true });
+    await nativeContext.addInitScript((standaloneMode) => {
+      const callbacks = {};
+      window.nativeCommands = [];
+      window.publishNativeEvent = (name, value) => callbacks[name]?.(value);
+      try { localStorage.setItem('arrangia-ui-state-v1', JSON.stringify({ sessionName: 'Another instance' })); } catch (_) {}
+      window.__JUCE__ = { initialisationData: { arrangiaHost: [{ standalone: standaloneMode }] }, backend: {
+        addEventListener(name, callback) { callbacks[name] = callback; },
+        emitEvent(name, command) {
+          window.nativeCommands.push(command);
+          if (command.action === 'request-state') queueMicrotask(() => {
+            const state = Arrangia.createInitialState(); state.sessionName = 'Native saved session';
+            callbacks['arrangia:host-state']({ state, ack: 0 });
+          });
+        }
+      } };
+    }, nativeStandalone);
+    const nativePage = await nativeContext.newPage();
+    nativePage.on('pageerror', (error) => result.pageErrors.push('Native bridge: ' + error.message));
+    await nativePage.goto(pathToFileURL(standalone).href);
+    await nativePage.waitForFunction(() => window.Arrangia?.store.getState().sessionName === 'Native saved session');
+    assert.equal(await nativePage.locator('[data-action="preview-toggle"]').isDisabled(), !nativeStandalone);
+    assert.equal(await nativePage.evaluate(() => Arrangia.preview.getStatus().playing), false);
+    if (nativeStandalone) {
+      await nativePage.locator('[data-action="preview-toggle"]').click();
+      assert.equal(await nativePage.evaluate(() => nativeCommands.at(-1).action), 'preview-play');
+    }
+    await nativePage.evaluate(() => publishNativeEvent('arrangia:telemetry', { playing: true, bpm: 141, barIndex: 2, step: 4, left: 0.3, right: 0.2 }));
+    assert.equal(await nativePage.locator('[data-action="preview-toggle"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await nativePage.evaluate(() => Arrangia.preview.getStatus().playing), false, 'native telemetry must never start browser audio');
+    if (!nativeStandalone) {
+      assert.equal(await nativePage.locator('#preview-tempo').inputValue(), '141');
+      assert.equal(await nativePage.locator('#preview-tempo').evaluate(input => input.readOnly), true);
+    }
+    await nativePage.evaluate(() => dispatchEvent(new Event('pagehide')));
+    assert.equal(await nativePage.evaluate(() => nativeCommands.filter(command => command.action === 'preview-stop').length), 0,
+      'hiding or closing the editor must not stop native playback');
+    await nativeContext.close();
+  }
+  checked('Native bridge restores per-instance state, routes standalone Play, follows DAW tempo and keeps browser audio silent.');
+
   assert.deepEqual(result.pageErrors, []);
   assert.deepEqual(result.remoteRequests, []);
   checked('No uncaught JavaScript error or external runtime request occurred.');

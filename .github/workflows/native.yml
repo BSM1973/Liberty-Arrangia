@@ -1,0 +1,142 @@
+name: Native AU VST3 and Standalone
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arrangia-native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    name: ${{ matrix.label }} development build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            label: macOS universal
+            artifact: macOS-universal
+          - os: windows-2022
+            label: Windows x64
+            artifact: Windows-x64
+    steps:
+      - name: Check out ARRANGIA
+        uses: actions/checkout@v7.0.1
+      - name: Check out the pinned JUCE security revision
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: juce-framework/JUCE
+          ref: e929d107f59a7d14d826236bbe66fcc4ee46fdc8
+          path: qa/deps/JUCE
+      - name: Set up Node.js
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Verify the shared state and generate embedded assets
+        run: |
+          npm test
+          npm run native:prepare
+      - name: Install the pinned WebView2 loader SDK
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          nuget install Microsoft.Web.WebView2 -Version 1.0.3485.44 -OutputDirectory "$env:RUNNER_TEMP/arrangia-webview2" -NonInteractive -DirectDownload
+      - name: Configure macOS AU VST3 and Standalone
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          cmake -S . -B build/native \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
+            -DARRANGIA_JUCE_SOURCE_DIR="$GITHUB_WORKSPACE/qa/deps/JUCE" \
+            -DBUILD_TESTING=ON
+      - name: Configure Windows VST3 and Standalone
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cmake -S . -B build/native -G "Visual Studio 17 2022" -A x64 `
+            "-DARRANGIA_JUCE_SOURCE_DIR=$env:GITHUB_WORKSPACE/qa/deps/JUCE" `
+            "-DJUCE_WEBVIEW2_PACKAGE_LOCATION=$env:RUNNER_TEMP/arrangia-webview2" `
+            -DBUILD_TESTING=ON
+      - name: Build native plugins and processor tests
+        run: cmake --build build/native --config Release --parallel 2
+      - name: Test the synthesis core and the actual audio processor
+        run: ctest --test-dir build/native -C Release --output-on-failure
+      - name: Validate the built Audio Unit with auval
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/Library/Audio/Plug-Ins/Components"
+          ditto build/native/ARRANGIA_artefacts/Release/AU/ARRANGIA.component "$HOME/Library/Audio/Plug-Ins/Components/ARRANGIA.component"
+          auval -v aumu Arng Lbms 2>&1 | tee build/native/auval.log
+      - name: Package macOS development binaries
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          stage="build/ARRANGIA-${version}-macOS-universal-unsigned-development"
+          mkdir -p "$stage" artifacts
+          for format in AU VST3 Standalone; do
+            case "$format" in
+              AU) bundle=ARRANGIA.component ;;
+              VST3) bundle=ARRANGIA.vst3 ;;
+              Standalone) bundle=ARRANGIA.app ;;
+            esac
+            source="build/native/ARRANGIA_artefacts/Release/$format/$bundle"
+            test -d "$source"
+            lipo -verify_arch x86_64 arm64 "$source/Contents/MacOS/ARRANGIA"
+            ditto "$source" "$stage/$bundle"
+          done
+          cp native/README.md "$stage/INSTALLATION.md"
+          cp qa/deps/JUCE/LICENSE.md "$stage/JUCE-LICENSE.md"
+          cp assets/FONT-LICENSE.txt "$stage/Inter-FONT-LICENSE.txt"
+          ditto -c -k --sequesterRsrc --keepParent "$stage" "artifacts/ARRANGIA-${version}-macOS-universal-unsigned-development.zip"
+      - name: Package Windows development binaries
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          $stage = "build/ARRANGIA-$version-Windows-x64-unsigned-development"
+          New-Item -ItemType Directory -Force $stage, artifacts | Out-Null
+          $vst3 = "build/native/ARRANGIA_artefacts/Release/VST3/ARRANGIA.vst3"
+          $exe = "build/native/ARRANGIA_artefacts/Release/Standalone/ARRANGIA.exe"
+          if (!(Test-Path $vst3) -or !(Test-Path $exe)) { throw "A native output is missing." }
+          Copy-Item $vst3 $stage -Recurse
+          Copy-Item $exe $stage
+          Copy-Item native/README.md "$stage/INSTALLATION.md"
+          Copy-Item qa/deps/JUCE/LICENSE.md "$stage/JUCE-LICENSE.md"
+          Copy-Item assets/FONT-LICENSE.txt "$stage/Inter-FONT-LICENSE.txt"
+          Compress-Archive -Path "$stage/*" -DestinationPath "artifacts/ARRANGIA-$version-Windows-x64-unsigned-development.zip"
+      - name: Upload native development binaries
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ARRANGIA-${{ matrix.artifact }}-unsigned-development-${{ github.run_number }}
+          path: artifacts/*.zip
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload native verification logs
+        uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: ARRANGIA-native-checks-${{ matrix.artifact }}-${{ github.run_number }}
+          path: |
+            build/native/Testing/Temporary/LastTest.log
+            build/native/Testing/Temporary/LastTestsFailed.log
+            build/native/auval.log
+            build/native/CMakeFiles/CMakeConfigureLog.yaml
+          if-no-files-found: warn
+          retention-days: 14

@@ -1,6 +1,6 @@
 {
   "name": "liberty-arrangia",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "ARRANGIA reference interface reconstruction — Liberty Music Software",
   "license": "UNLICENSED",
@@ -17,6 +17,10 @@
     "test": "node --test tests/*.test.cjs",
     "test:browser": "node tests/browser.cjs",
     "test:audio": "node tests/audio-browser.cjs",
+    "native:prepare": "npm run build && node scripts/prepare-native.cjs",
+    "native:configure": "npm run native:prepare && cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release",
+    "native:build": "cmake --build build/native --config Release --parallel 2",
+    "native:test": "ctest --test-dir build/native -C Release --output-on-failure",
     "check": "npm test && npm run build"
   }
 }
