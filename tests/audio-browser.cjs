@@ -311,6 +311,7 @@ async function run() {
 
   const ensemble = await render('defaultBand', initialState, { bars: 4, tail: 0.5, keep: true });
   audible(ensemble, 'Default ensemble');
+  assert.ok(ensemble.peak >= 0.25 && ensemble.rms >= 0.05, `Default preview is too quiet: peak=${ensemble.peak}, RMS=${ensemble.rms}.`);
   assert.ok(ensemble.peak < 1, `Default ensemble exceeds full scale: ${ensemble.peak}.`);
   assert.equal(ensemble.nearClipSamples, 0, 'The default arrangement reaches hard clipping.');
   await saveDemo();

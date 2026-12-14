@@ -167,7 +167,8 @@
     const stopSource = (source, at) => { try { source.stop(Math.max(0, at)); } catch (_) { /* Source may already have ended. */ } };
 
     const dryBus = gain();
-    const masterBus = gain();
+    // Fixed preview calibration before saturation, compression and limiting; saved balances stay unchanged.
+    const masterBus = gain(4);
     const reverbBus = gain();
     const delayBus = gain();
     const chorusBus = gain();
