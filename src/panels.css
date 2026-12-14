@@ -155,6 +155,7 @@
 .band-panel .band-field select,
 .band-panel .band-field input[type="number"] {
   height: 43px;
+  font-size: 13px;
 }
 
 .band-panel .band-field .range-control {
@@ -172,6 +173,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 9px;
+  transform: translateY(-2px);
 }
 
 .band-panel .band-midi-status {
@@ -196,6 +198,7 @@
 .band-panel .band-midi-reset {
   height: 32px;
   min-height: 32px;
+  min-width: 118px;
   padding: 0 10px;
   font-size: 11px;
   white-space: nowrap;
@@ -260,7 +263,7 @@
   min-height: 55px;
   flex: 0 0 55px;
   margin-top: 11px;
-  padding-top: 10px;
+  padding-top: 15px;
   border-top: 1px solid #42434a;
 }
 
@@ -421,9 +424,9 @@
   flex: 0 0 auto;
   margin: 13px 0 0;
   color: #989fa9;
-  font-size: 11px;
+  font-size: 11.5px;
   line-height: 17px;
-  letter-spacing: 0.15px;
+  letter-spacing: 0.2px;
 }
 
 /* MIXER — independent scroll regions preserve the original three-column layout. */
@@ -448,7 +451,7 @@
 }
 
 .mixer-panel .mixer-master {
-  padding-right: 25px;
+  padding-right: 28px;
 }
 
 .mixer-panel .mixer-effects {
@@ -457,28 +460,35 @@
 }
 
 .mixer-panel .mixer-selected {
-  padding-right: 0;
+  padding-right: 1px;
 }
 
 .mixer-panel .mixer-control {
   min-height: 43px;
-  margin-bottom: 24px;
+  margin-bottom: 24.5px;
 }
 
 .mixer-panel .mixer-control .range-label {
   min-height: 21px;
-  margin-bottom: 6px;
+  margin-bottom: 7px;
   font-size: 14px;
 }
 
 .mixer-panel .mixer-control .field-label {
-  margin-bottom: 6px;
+  margin-bottom: 7px;
   font-size: 14px;
   line-height: 18px;
 }
 
 .mixer-panel .mixer-selected-field {
-  margin-bottom: 24px;
+  margin-bottom: 22px;
+}
+
+.mixer-panel .mixer-master .range-label label,
+.mixer-panel .mixer-master .range-label output,
+.mixer-panel .mixer-effects .range-label label,
+.mixer-panel .mixer-effects .range-label output {
+  transform: translateY(-2px);
 }
 
 .mixer-panel .mixer-selected-field select,
@@ -510,11 +520,11 @@
 }
 
 .settings-panel .settings-arrangement > .panel-section-title {
-  margin-bottom: 24px;
+  margin-bottom: 26px;
 }
 
 .settings-panel .settings-seed {
-  margin-bottom: 24px;
+  margin-bottom: 23px;
 }
 
 .settings-panel .settings-seed .field-label {
@@ -540,7 +550,7 @@
 .settings-panel .settings-toggles {
   display: grid;
   gap: 23px;
-  margin-top: 22px;
+  margin-top: 21px;
 }
 
 .settings-panel .settings-toggles .button {
@@ -559,15 +569,15 @@
 }
 
 .settings-panel .settings-playback {
-  padding-bottom: 20px;
-  margin-bottom: 17px;
+  padding-bottom: 19px;
+  margin-bottom: 16px;
   border-bottom: 1px solid #42454c;
 }
 
 .settings-panel .settings-headline {
-  margin: 14px 0 18px;
+  margin: 14px 0 21px;
   color: #ddbb79;
-  font-size: 30px;
+  font-size: 29px;
   line-height: 38px;
   font-weight: 500;
   letter-spacing: -0.75px;
@@ -582,8 +592,8 @@
 
 .settings-panel .settings-routing {
   display: grid;
-  gap: 10px;
-  margin-top: 10px;
+  gap: 9px;
+  margin-top: 13px;
 }
 
 .settings-panel .settings-routing-row {
@@ -595,7 +605,7 @@
 }
 
 .settings-panel .settings-routing-name {
-  padding-bottom: 18px;
+  padding-bottom: 20px;
   color: #aeb4bf;
   font-size: 14px;
   line-height: 18px;
@@ -644,7 +654,7 @@
 @media (max-width: 1250px) {
   .band-panel .band-controls-grid { column-gap: 18px; }
   .band-panel .band-midi-lanes { align-items: flex-start; flex-direction: column; justify-content: center; gap: 6px; }
-  .band-panel .band-midi-reset { height: 27px; padding: 0 7px; }
+  .band-panel .band-midi-reset { height: 27px; min-height: 27px; min-width: 0; padding: 0 7px; }
   .band-panel .band-panel-footer { gap: 12px; }
   .band-panel .band-panel-footer p { font-size: 10px; line-height: 16px; }
   .performance-panel .performance-macros { column-gap: 18px; }
@@ -655,4 +665,267 @@
   .settings-panel .settings-arrangement { padding-right: 24px; }
   .settings-panel .settings-headline { font-size: 27px; }
   .settings-panel .settings-routing-row { grid-template-columns: 64px minmax(0, 1fr) 76px; gap: 10px; }
+}
+
+/* Below tablet width, preserve control sizes and scroll the editor, not the page horizontally. */
+@media (max-width: 1060px) {
+  .band-panel .panel-heading,
+  .performance-panel .panel-heading,
+  .mixer-panel .panel-heading,
+  .settings-panel .panel-heading {
+    flex: 0 0 auto;
+    min-height: 43px;
+    flex-wrap: wrap;
+    row-gap: 12px;
+  }
+
+  .band-panel .panel-heading h2,
+  .performance-panel .panel-heading h2,
+  .mixer-panel .panel-heading h2,
+  .settings-panel .panel-heading h2 {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .band-panel .heading-copy,
+  .performance-panel .heading-copy,
+  .mixer-panel .heading-copy,
+  .settings-panel .heading-copy {
+    max-width: 100%;
+  }
+
+  .band-panel .band-regenerate {
+    height: 38px;
+    min-height: 38px;
+    font-size: 14px;
+  }
+
+  .band-panel .band-musician-tabs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: 38px;
+    flex: 0 0 auto;
+    gap: 8px;
+    margin-top: 14px;
+  }
+
+  .band-panel .band-musician-tab {
+    height: 38px;
+    min-height: 38px;
+    font-size: 13px;
+  }
+
+  .band-panel .band-editor-scroll {
+    margin-top: 17px;
+    padding-right: 8px;
+  }
+
+  .band-panel .band-controls-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 18px;
+    row-gap: 16px;
+  }
+
+  .band-panel .band-pattern-overview {
+    margin-top: 15px;
+  }
+
+  .band-panel .band-pattern-label {
+    flex-basis: 65px;
+  }
+
+  .band-panel .band-pattern-steps {
+    gap: 4px;
+  }
+
+  .band-panel .band-panel-footer {
+    flex: 0 0 auto;
+    min-height: 55px;
+    padding-top: 12px;
+  }
+
+  .performance-panel .performance-macros {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 36px;
+    flex: 0 0 auto;
+    gap: 17px 24px;
+    margin-top: 18px;
+  }
+
+  .performance-panel .performance-grid {
+    margin-top: 18px;
+  }
+
+  .performance-panel .performance-footnote {
+    flex: 0 0 auto;
+    font-size: 10px;
+    line-height: 16px;
+  }
+
+  .mixer-panel .mixer-columns {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    margin-top: 24px;
+    padding-right: 8px;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .mixer-panel .mixer-column {
+    flex: 0 0 auto;
+    min-height: auto;
+    overflow: visible;
+    padding: 0 0 22px;
+    border-right: 0;
+    border-bottom: 1px solid #42454c;
+  }
+
+  .mixer-panel .mixer-column:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .mixer-panel .mixer-column .panel-section-title {
+    margin-bottom: 22px;
+  }
+
+  .settings-panel .settings-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    margin: 24px 0 0;
+    padding-right: 8px;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .settings-panel .settings-arrangement {
+    flex: 0 0 auto;
+    min-height: auto;
+    padding: 0 0 24px;
+    border-right: 0;
+    border-bottom: 1px solid #42454c;
+  }
+
+  .settings-panel .settings-playback-scroll {
+    flex: 0 0 auto;
+    min-height: auto;
+    overflow: visible;
+    padding: 0;
+  }
+
+  .settings-panel .settings-routing-row {
+    grid-template-columns: 85px minmax(0, 1fr) 82px;
+    column-gap: 12px;
+  }
+}
+
+@media (max-width: 760px) {
+  .band-panel { height: 750px; }
+  .performance-panel { height: 700px; }
+  .mixer-panel { height: 750px; }
+  .settings-panel { height: 900px; }
+
+  .band-panel .heading-copy {
+    flex: 1 1 270px;
+  }
+
+  .band-panel .band-controls-grid {
+    column-gap: 14px;
+  }
+
+  .band-panel .band-field .field-label,
+  .band-panel .band-field .range-label {
+    font-size: 12px;
+  }
+
+  .band-panel .band-field select,
+  .band-panel .band-field input[type="number"] {
+    font-size: 12px;
+  }
+
+  .band-panel .band-pattern-overview h3 {
+    font-size: 9px;
+    letter-spacing: 1.2px;
+  }
+
+  .band-panel .band-pattern-label {
+    flex-basis: 47px;
+    font-size: 11px;
+  }
+
+  .band-panel .band-pattern-row {
+    gap: 7px;
+  }
+
+  .band-panel .band-pattern-steps {
+    gap: 3px;
+    padding-right: 0;
+  }
+
+  .band-panel .band-panel-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 9px;
+  }
+
+  .band-panel .band-panel-footer p {
+    font-size: 10px;
+    line-height: 16px;
+  }
+
+  .band-panel .band-edit-steps {
+    flex-basis: auto;
+    height: 36px;
+    min-height: 36px;
+    align-self: flex-end;
+  }
+
+  .performance-panel .performance-macros {
+    column-gap: 18px;
+  }
+
+  .performance-panel .performance-grid {
+    padding: 10px;
+  }
+
+  .performance-panel .performance-lane-label {
+    width: 112px;
+    flex-basis: 112px;
+    font-size: 12px;
+  }
+
+  .mixer-panel .mixer-column .panel-section-title,
+  .settings-panel .panel-section-title {
+    font-size: 11px;
+    letter-spacing: 1.7px;
+  }
+
+  .settings-panel .settings-headline {
+    font-size: 25px;
+    line-height: 33px;
+    letter-spacing: -0.5px;
+  }
+
+  .settings-panel .settings-playback-copy {
+    font-size: 13px;
+    line-height: 21px;
+  }
+
+  .settings-panel .settings-routing-row {
+    grid-template-columns: 55px minmax(0, 1fr) 68px;
+    column-gap: 9px;
+  }
+
+  .settings-panel .settings-routing-name {
+    font-size: 12px;
+  }
+
+  .settings-panel .settings-routing-row .field-label {
+    font-size: 11px;
+  }
+
+  .settings-panel .settings-session-actions .button {
+    flex: 1 1 130px;
+  }
 }

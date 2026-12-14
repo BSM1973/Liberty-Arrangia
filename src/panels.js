@@ -76,7 +76,7 @@
       bandField(A.range(p + 'toneAmount', 'Tone', m.toneAmount)),
       bandField(A.range(p + 'reverb', 'Reverb send', m.reverb)),
       bandField(A.range(p + 'delay', 'Delay send', m.delay)),
-      bandField(A.range(p + 'decay', 'Decay', m.decay, { min: 0.05, max: 4, format: 'decay' })),
+      bandField(A.range(p + 'decay', 'Decay', m.decay, { min: 0.05, max: 4, skew: 0.235, format: 'decay' })),
 
       bandField(A.range(p + 'attack', 'Attack', m.attack, { min: 0.001, max: 2, step: 0.001, format: 'seconds' })),
       bandField(A.range(p + 'release', 'Release', m.release, { min: 0.02, max: 4, format: 'seconds' })),
@@ -139,9 +139,9 @@
     const p = current.path;
     const master = [
       mixerControl(A.range('master.volume', 'Master volume', state.master.volume, { min: -60, max: 6, skew: 3.214, step: 0.1, format: 'db' })),
-      mixerControl(A.range('master.trim', 'Output trim', state.master.trim, { min: -24, max: 12, skew: 0.613, step: 0.1, format: 'db' })),
+      mixerControl(A.range('master.trim', 'Output trim', state.master.trim, { min: -24, max: 12, skew: 0.55, step: 0.1, format: 'db' })),
       mixerControl(A.range('master.width', 'Stereo width', state.master.width, { max: 1.5 })),
-      mixerControl(A.range('master.tone', 'Master tone', state.master.tone)),
+      mixerControl(A.range('master.tone', 'Master tone', state.master.tone, { skew: 1.34 })),
       mixerControl(A.range('master.compression', 'Bus compression', state.master.compression)),
       mixerControl(A.range('master.saturation', 'Bus saturation', state.master.saturation)),
       stateButton('Limiter', 'master.limiter', state.master.limiter, 'mixer-limiter')
@@ -168,7 +168,7 @@
 
     return '<section class="panel main-panel mixer-panel" aria-label="Studio Bridge mixer">' +
       heading('07 / STUDIO BRIDGE / MIXER', 'The six musician channels remain available below. Sends feed shared stereo effects.') +
-      '<div class="mixer-columns">' +
+      '<div class="mixer-columns" data-scroll="mixer-columns">' +
         '<section class="mixer-column mixer-master" data-scroll="mixer-master" tabindex="0" aria-label="Master bus"><h3 class="panel-section-title">MASTER BUS</h3>' + master + '</section>' +
         '<section class="mixer-column mixer-effects" data-scroll="mixer-effects" tabindex="0" aria-label="Space and motion"><h3 class="panel-section-title">SPACE &amp; MOTION</h3>' + effects + '</section>' +
         '<section class="mixer-column mixer-selected" data-scroll="mixer-selected" tabindex="0" aria-label="Selected musician"><h3 class="panel-section-title">SELECTED MUSICIAN</h3>' + musician + '</section>' +
@@ -186,7 +186,7 @@
 
     return '<section class="panel main-panel settings-panel" aria-label="Musical engine settings">' +
       heading('08 / SETTINGS / MUSICAL ENGINE', 'A self-contained, deterministic virtual ensemble. No online generation.') +
-      '<div class="settings-layout"><section class="settings-arrangement" aria-label="Arrangement settings">' +
+      '<div class="settings-layout" data-scroll="settings-layout"><section class="settings-arrangement" aria-label="Arrangement settings">' +
         '<h3 class="panel-section-title">ARRANGEMENT</h3>' +
         '<div class="settings-seed">' + A.number('seed', state.seed, { label: 'Arrangement seed', min: 0, max: 2147483647 }) + '</div>' +
         '<div class="settings-transpose">' + A.range('transpose', 'Global transpose', state.transpose, { min: -12, max: 12, step: 1, format: 'semitones' }) + '</div>' +

@@ -20,7 +20,7 @@ try {
 const root = path.resolve(__dirname, '..');
 const qa = path.join(root, 'qa');
 const screenshots = path.join(qa, 'screenshots');
-const result = { checks: [], screenshots: [], pageErrors: [], remoteRequests: [] };
+const result = { checks: [], responsiveViews: [], screenshots: [], pageErrors: [], remoteRequests: [] };
 const tabs = ['compose', 'arrange', 'band', 'performance', 'styles', 'presets', 'mixer', 'settings'];
 let browser, server, page;
 
@@ -84,16 +84,100 @@ async function setNumber(selector, value) {
 }
 
 async function capture(name) {
+  await page.locator('#toast.visible').waitFor({ state: 'hidden', timeout: 5000 });
+  await page.evaluate(() => window.scrollTo(0, 0));
   const filename = path.join(screenshots, `${name}.png`);
   await page.screenshot({ path: filename, fullPage: false, animations: 'disabled' });
   result.screenshots.push(path.relative(root, filename));
+}
+
+const responsiveControls = {
+  compose: ['#chord-input', '[data-action="apply-chord"]', '[data-bind="ui.progression"]'],
+  arrange: ['[data-bind="ui.barCount"]', '.section-character [data-action="apply-section"]', '.section-character [data-action="remove-bar"]'],
+  band: ['.band-panel [data-action="regenerate"]', '.band-panel [data-bind$=".source"]', '.band-panel [data-bind$=".maxNote"]', '.band-panel [data-bind$=".release"]', '.band-panel [data-action="tab"][data-value="performance"]'],
+  performance: ['.performance-panel [data-bind="performance.groove"]', '.performance-panel [data-bind="chemistry.complexity"]', '[data-action="step"][data-value="kick:0"]', '[data-action="step"][data-value="harmony:15"]'],
+  styles: ['.styles-panel input[type="search"]', '.styles-panel [data-bind="ui.styleMood"]', '.styles-panel [data-action="select-style"]', '.styles-panel [data-action="style-next"]'],
+  presets: ['.presets-panel input[type="search"]', '.presets-panel [data-action="preset-group"][data-value="My snapshots"]', '.presets-panel [data-action="load-preset"]'],
+  mixer: ['.mixer-panel [data-bind="master.volume"]', '.mixer-panel [data-bind="effects.chorus"]', '.mixer-panel [data-bind$=".midiChannel"]', '.mixer-panel [data-bind$=".velocity"]'],
+  settings: ['.settings-panel [data-bind="seed"]', '.settings-panel [data-bind="transpose"]', '.settings-panel [data-bind="musicians.lead.midiChannel"]', '.settings-panel [data-action="export-state"]', '.settings-panel [data-action="import-state"]'],
+};
+
+async function assertResponsiveView(tab, size) {
+  const context = `${tab} at ${size.width}×${size.height}`;
+  const geometry = await page.evaluate(() => {
+    const groups = ['.main-grid', '.compose-grid', '.arrange-body', '.presets-body', '.mixer-columns', '.settings-layout'];
+    const bounds = (element) => {
+      const rect = element.getBoundingClientRect();
+      return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height };
+    };
+    return {
+      width: innerWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+      groups: groups.map((selector) => ({
+        selector,
+        children: [...(document.querySelector(selector)?.children || [])]
+          .filter((element) => element.getClientRects().length && getComputedStyle(element).display !== 'none')
+          .map(bounds),
+      })),
+      clippedTitles: [...document.querySelectorAll('.panel-heading h2')]
+        .filter((element) => element.getClientRects().length && element.scrollWidth > element.clientWidth + 2)
+        .map((element) => ({ text: element.textContent, available: element.clientWidth, needed: element.scrollWidth })),
+    };
+  });
+  assert.ok(geometry.scrollWidth <= geometry.width + 2, `Horizontal page overflow in ${context}: ${geometry.scrollWidth}px.`);
+  for (const group of geometry.groups) {
+    for (let i = 0; i < group.children.length; i++) {
+      for (let j = i + 1; j < group.children.length; j++) {
+        const a = group.children[i], b = group.children[j];
+        const overlapX = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const overlapY = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        assert.ok(overlapX <= 1 || overlapY <= 1, `Columns overlap in ${group.selector}, ${context}.`);
+      }
+    }
+  }
+  assert.deepEqual(geometry.clippedTitles, [], `A panel title is clipped or extends over its neighbour in ${context}.`);
+
+  const selectors = [
+    '.style-sidebar [data-action="style-prev"]',
+    '.style-sidebar [data-action="style-next"]',
+    ...responsiveControls[tab],
+  ];
+  for (const selector of selectors) {
+    const control = page.locator(selector).first();
+    assert.ok(await control.count(), `Missing essential control ${selector} in ${context}.`);
+    await control.waitFor({ state: 'visible', timeout: 3000 });
+    await control.scrollIntoViewIfNeeded();
+    // Trial checks hit testing without changing the user state or triggering a download.
+    await control.click({ trial: true, timeout: 3000 });
+    const visibility = await control.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      let left = Math.max(0, rect.left), right = Math.min(innerWidth, rect.right);
+      let top = Math.max(0, rect.top), bottom = Math.min(innerHeight, rect.bottom);
+      for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+        const style = getComputedStyle(parent);
+        const clip = parent.getBoundingClientRect();
+        if (/(hidden|clip|auto|scroll)/.test(style.overflowX)) {
+          left = Math.max(left, clip.left + parent.clientLeft);
+          right = Math.min(right, clip.left + parent.clientLeft + parent.clientWidth);
+        }
+        if (/(hidden|clip|auto|scroll)/.test(style.overflowY)) {
+          top = Math.max(top, clip.top + parent.clientTop);
+          bottom = Math.min(bottom, clip.top + parent.clientTop + parent.clientHeight);
+        }
+      }
+      return { width: rect.width, height: rect.height, visibleWidth: Math.max(0, right - left), visibleHeight: Math.max(0, bottom - top) };
+    });
+    assert.ok(visibility.visibleWidth >= visibility.width - 2 && visibility.visibleHeight >= visibility.height - 2,
+      `Essential control remains clipped after scrolling in ${context}: ${selector}, ${JSON.stringify(visibility)}.`);
+  }
+  result.responsiveViews.push({ tab, width: size.width, height: size.height, essentialControls: selectors.length, passed: true });
 }
 
 async function run() {
   await fsp.mkdir(screenshots, { recursive: true });
   const baseURL = await startServer();
   const executablePath = process.env.CHROMIUM_PATH || undefined;
-  browser = await chromium.launch({ executablePath, headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  browser = await chromium.launch({ executablePath, headless: true, ignoreDefaultArgs: ['--hide-scrollbars'], args: ['--no-sandbox', '--disable-dev-shm-usage'] });
   const context = await browser.newContext({ viewport: { width: 1728, height: 1138 }, deviceScaleFactor: 1, acceptDownloads: true });
   page = await context.newPage();
   page.setDefaultTimeout(6000);
@@ -231,31 +315,23 @@ async function run() {
   assert.ok((await stateValue('snapshots')).some((snapshot) => snapshot.name === 'UI round-trip test'));
   checked('Session export/import restores settings and saved snapshots.');
 
+  await page.locator('#toast.visible').waitFor({ state: 'hidden', timeout: 5000 });
+  await page.evaluate(() => {
+    Arrangia.store.reset();
+    Arrangia.store.patch({ favoriteStyles: [], favoritePresets: [] });
+    Object.assign(Arrangia.ui, { sidebarQuery: '', styleQuery: '', presetQuery: '', presetGroup: 'All sessions' });
+    Arrangia.render();
+  });
   for (const size of [{ width: 1366, height: 900 }, { width: 1024, height: 768 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(size);
-    await goTab('compose');
-    const layout = await page.evaluate(() => ({
-      width: innerWidth,
-      scrollWidth: document.documentElement.scrollWidth,
-      panels: [...document.querySelectorAll('.main-grid > .panel, .compose-grid > .panel')].map((element) => {
-        const bounds = element.getBoundingClientRect();
-        return { left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom, width: bounds.width, height: bounds.height };
-      }),
-    }));
-    assert.ok(layout.scrollWidth <= layout.width + 2, `Page overflows horizontally at ${size.width}px (${layout.scrollWidth}px).`);
-    for (let i = 0; i < layout.panels.length; i++) {
-      for (let j = i + 1; j < layout.panels.length; j++) {
-        const a = layout.panels[i], b = layout.panels[j];
-        const overlapX = Math.min(a.right, b.right) - Math.max(a.left, b.left);
-        const overlapY = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-        assert.ok(overlapX <= 1 || overlapY <= 1, `Panels overlap at ${size.width}px.`);
-      }
+    for (const tab of tabs) {
+      await goTab(tab);
+      assert.equal(await page.locator('[role="tab"]').count(), 8);
+      if (tab === 'compose') await capture(`compose-${size.width}`);
+      await assertResponsiveView(tab, size);
     }
-    await capture(`compose-${size.width}`);
-    await goTab('settings');
-    assert.equal(await page.locator('[role="tab"]').count(), 8);
+    checked(`All eight workspaces preserve their layout and essential controls at ${size.width}×${size.height}.`);
   }
-  checked('The layout has no horizontal page overflow or overlapping panels at 1366, 1024 and 390 pixels.');
 
   const standalone = path.join(root, 'dist', 'ARRANGIA.html');
   assert.ok(fs.existsSync(standalone), 'Run npm run build before browser checks.');

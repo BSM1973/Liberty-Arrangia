@@ -10,7 +10,7 @@
     chevronLeft:'<path d="m14 5-6 7 6 7"/>',
     chevronRight:'<path d="m10 5 6 7-6 7"/>',
     chevronDown:'<path d="m8 10 4 4 4-4"/>',
-    chevrons:'<path d="m9 9 3-3 3 3m-6 6 3 3 3-3"/>',
+    chevrons:'<path d="m7 9 5-5 5 5m-10 6 5 5 5-5"/>',
     close:'<path d="m6 6 12 12M6 18 18 6"/>',
     check:'<path d="m5 12 4 4L19 6"/>',
     save:'<path d="M5 3h12l4 4v14H3V3Z"/><path d="M7 3v6h10V3M7 21v-8h10v8"/>',

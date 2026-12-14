@@ -61,7 +61,7 @@ Le build vérifie la syntaxe des scripts, incorpore les ressources et écrit deu
 
 ### Vérification dans un navigateur
 
-Le contrôle facultatif avec Playwright ouvre les huit onglets, exerce les interactions essentielles, vérifie le document autonome et produit les captures dans `qa/`.
+Le contrôle avec Playwright ouvre les huit onglets à la résolution de référence, exerce les interactions essentielles et vérifie le document autonome. Il contrôle ensuite les **huit onglets à chacune des trois tailles 1366 × 900, 1024 × 768 et 390 × 844** : débordements, chevauchements, titres et accès aux commandes après défilement. Les captures et le rapport des vérifications réellement terminées sont produits dans `qa/`.
 
 ```bash
 npm install --no-save --package-lock=false playwright@1.56.1
