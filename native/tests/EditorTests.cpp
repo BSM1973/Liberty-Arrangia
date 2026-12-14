@@ -442,8 +442,8 @@ catch(error){return {cacheWritten:false,reason:String(error)};}
 
     void selectLayout()
     {
-        const bool small = layoutIndex >= 8;
-        const int width = small ? 960 : 1280, height = small ? 640 : 850;
+        const bool compactLayout = layoutIndex >= 8;
+        const int width = compactLayout ? 960 : 1280, height = compactLayout ? 640 : 850;
         if (editor->getWidth() != width || editor->getHeight() != height)
         {
             window->setContentComponentSize (width, height);
@@ -460,8 +460,8 @@ catch(error){return {cacheWritten:false,reason:String(error)};}
 
     void inspectLayout()
     {
-        const bool small = layoutIndex >= 8;
-        const int width = small ? 960 : 1280, height = small ? 640 : 850;
+        const bool compactLayout = layoutIndex >= 8;
+        const int width = compactLayout ? 960 : 1280, height = compactLayout ? 640 : 850;
         const auto tab = juce::String (tabs[static_cast<std::size_t> (layoutIndex % 8)]);
         const auto script = "const expectedWidth=" + juce::String (width) + ",expectedHeight=" + juce::String (height)
             + ",tab=" + juce::JSON::toString (juce::var (tab), true) + ";" + R"JS(
@@ -611,3 +611,8 @@ return {tab,issues,viewport:{width:innerWidth,height:innerHeight,dpr:devicePixel
 };
 
 START_JUCE_APPLICATION (ArrangiaEditorTestApplication)
+
+#if JucePlugin_Build_Standalone && JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP
+// This independent test app has no JUCE Standalone wrapper to supply its entry point.
+JUCE_MAIN_FUNCTION_DEFINITION
+#endif
