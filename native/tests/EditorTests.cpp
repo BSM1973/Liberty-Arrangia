@@ -138,6 +138,8 @@ public:
     {
        #ifdef JUCE_APPLICATION_VERSION_STRING
         return JUCE_APPLICATION_VERSION_STRING;
+       #elif defined(JucePlugin_VersionString)
+        return JucePlugin_VersionString;
        #else
         return "development";
        #endif
@@ -268,6 +270,47 @@ private:
                 fail ("The native editor minimum size is not 960 x 640.");
         }
         else fail ("The native editor is missing its size constrainer.");
+        if (! finished) fitLargeWindowToDesktop();
+    }
+
+    void fitLargeWindowToDesktop()
+    {
+        const auto* display = juce::Desktop::getInstance().getDisplays().getDisplayForRect (window->getScreenBounds());
+        const auto frame = window->getPeer()->getFrameSizeIfPresent();
+        if (display == nullptr || ! frame) { fail ("Native display or window frame bounds are unavailable."); return; }
+        desktopUserArea = display->userBounds.getLargestIntegerWithin();
+        nativeFrame = *frame;
+        const int contentInsetWidth = window->getWidth() - editor->getWidth();
+        const int contentInsetHeight = window->getHeight() - editor->getHeight();
+        // Leave four desktop pixels around the frame; a 1024 x 768 runner must
+        // not silently claim to have displayed the requested 1280 x 850 view.
+        largeWidth = std::min (1280, desktopUserArea.getWidth() - nativeFrame.getLeftAndRight() - contentInsetWidth - 8);
+        largeHeight = std::min (850, desktopUserArea.getHeight() - nativeFrame.getTopAndBottom() - contentInsetHeight - 8);
+        if (largeWidth < 960 || largeHeight < 640)
+        { fail ("The usable desktop cannot contain the native editor minimum of 960 x 640 plus its window frame."); return; }
+        auto plan = object();
+        put (plan, "requestedContent", rectangle ({ 0, 0, 1280, 850 }));
+        put (plan, "largeContentToTest", rectangle ({ 0, 0, largeWidth, largeHeight }));
+        put (plan, "minimumContentToTest", rectangle ({ 0, 0, 960, 640 }));
+        put (plan, "desktopUserArea", rectangle (desktopUserArea));
+        put (plan, "nativeFrameHorizontal", nativeFrame.getLeftAndRight());
+        put (plan, "nativeFrameVertical", nativeFrame.getTopAndBottom());
+        put (plan, "adaptedToDesktop", largeWidth != 1280 || largeHeight != 850);
+        put (plan, "reason", largeWidth != 1280 || largeHeight != 850
+             ? "The requested content size exceeds the runner's usable desktop after native frame borders. The report names only the size actually tested."
+             : "The requested content size fits the native desktop.");
+        put (report, "geometryPlan", plan);
+        resizeWindowContent (largeWidth, largeHeight);
+    }
+
+    void resizeWindowContent (int width, int height)
+    {
+        window->setContentComponentSize (width, height);
+        const int outerWidth = window->getWidth() + nativeFrame.getLeftAndRight();
+        const int outerHeight = window->getHeight() + nativeFrame.getTopAndBottom();
+        window->setTopLeftPosition (desktopUserArea.getX() + (desktopUserArea.getWidth() - outerWidth) / 2 + nativeFrame.getLeft(),
+                                   desktopUserArea.getY() + (desktopUserArea.getHeight() - outerHeight) / 2 + nativeFrame.getTop());
+        window->toFront (true);
     }
 
     void closeEditor()
@@ -394,7 +437,7 @@ return {transpose:Arrangia.store.getState().transpose,seed:Arrangia.store.getSta
                         { fail ("A stale native echo overwrote newer DOM edits."); return; }
                         record ("Native automation returns through the production WebView bridge", value);
                         layoutIndex = 0;
-                        setStage (Stage::selectLayout, "eight-tab layout checks at 1280 x 850");
+                        setStage (Stage::selectLayout, "eight-tab layout checks at the reported native desktop size");
                     });
                     break;
                 case Stage::selectLayout: selectLayout(); break;
@@ -432,7 +475,7 @@ catch(error){return {cacheWritten:false,reason:String(error)};}
                     });
                     break;
                 case Stage::done:
-                    captureWindow ("reopened-settings-1280x850.png");
+                    captureWindow ("reopened-settings-" + juce::String (editor->getWidth()) + "x" + juce::String (editor->getHeight()) + ".png");
                     finish();
                     break;
             }
@@ -443,13 +486,9 @@ catch(error){return {cacheWritten:false,reason:String(error)};}
     void selectLayout()
     {
         const bool compactLayout = layoutIndex >= 8;
-        const int width = compactLayout ? 960 : 1280, height = compactLayout ? 640 : 850;
+        const int width = compactLayout ? 960 : largeWidth, height = compactLayout ? 640 : largeHeight;
         if (editor->getWidth() != width || editor->getHeight() != height)
-        {
-            window->setContentComponentSize (width, height);
-            window->centreWithSize (window->getWidth(), window->getHeight());
-            window->toFront (true);
-        }
+            resizeWindowContent (width, height);
         const auto tab = juce::String (tabs[static_cast<std::size_t> (layoutIndex % 8)]);
         const auto tabJson = juce::JSON::toString (juce::var (tab), true);
         evaluate ("const tab=" + tabJson + ";const button=document.querySelector('[data-action=\"tab\"][data-value=\"'+tab+'\"]');"
@@ -461,9 +500,20 @@ catch(error){return {cacheWritten:false,reason:String(error)};}
     void inspectLayout()
     {
         const bool compactLayout = layoutIndex >= 8;
-        const int width = compactLayout ? 960 : 1280, height = compactLayout ? 640 : 850;
+        const int width = compactLayout ? 960 : largeWidth, height = compactLayout ? 640 : largeHeight;
+        auto nativeBounds = object();
+        put (nativeBounds, "requestedContent", rectangle ({ 0, 0, compactLayout ? 960 : 1280, compactLayout ? 640 : 850 }));
+        put (nativeBounds, "plannedContentToTest", rectangle ({ 0, 0, width, height }));
+        put (nativeBounds, "editor", rectangle (editor->getLocalBounds()));
+        put (nativeBounds, "browser", rectangle (browser->getBounds()));
+        put (nativeBounds, "windowOnScreen", rectangle (window->getScreenBounds()));
+        put (report, "lastNativeBounds", nativeBounds);
+        if (editor->getWidth() < 960 || editor->getHeight() < 640
+            || editor->getWidth() != width || editor->getHeight() != height
+            || browser->getBounds() != editor->getLocalBounds())
+        { fail ("The settled editor/browser bounds do not match the desktop-fitting target or violate the 960 x 640 minimum."); return; }
         const auto tab = juce::String (tabs[static_cast<std::size_t> (layoutIndex % 8)]);
-        const auto script = "const expectedWidth=" + juce::String (width) + ",expectedHeight=" + juce::String (height)
+        const auto script = "const expectedWidth=" + juce::String (browser->getWidth()) + ",expectedHeight=" + juce::String (browser->getHeight())
             + ",tab=" + juce::JSON::toString (juce::var (tab), true) + ";" + R"JS(
 if(document.fonts&&document.fonts.status!=='loaded')return {waiting:true};
 const issues=[];const root=document.getElementById('arrangia');
@@ -484,14 +534,15 @@ return {tab,issues,viewport:{width:innerWidth,height:innerHeight,dpr:devicePixel
   mainPanel:rect?{x:rect.x,y:rect.y,width:rect.width,height:rect.height}:null,
   title:panel?.querySelector('h2')?.textContent,font:getComputedStyle(document.body).fontFamily};
 )JS";
-        evaluate (script, [this, tab, width, height] (const juce::var& value)
+        evaluate (script, [this, tab, width, height, nativeBounds] (const juce::var& value)
         {
             if (static_cast<bool> (value["waiting"])) return;
+            auto evidence = value.clone(); put (evidence, "nativeBounds", nativeBounds);
             if (value["issues"].size() != 0)
-            { put (report, "layoutFailure", value); fail ("Native layout failure for " + tab + ": " + juce::JSON::toString (value["issues"], true)); return; }
-            record (tab + " native layout " + juce::String (width) + " x " + juce::String (height), value);
-            if (layoutIndex == 0) captureWindow ("compose-1280x850.png");
-            if (layoutIndex == 15) captureWindow ("settings-960x640.png");
+            { put (report, "layoutFailure", evidence); fail ("Native layout failure for " + tab + ": " + juce::JSON::toString (value["issues"], true)); return; }
+            record (tab + " native layout " + juce::String (width) + " x " + juce::String (height), evidence);
+            if (layoutIndex == 0 || layoutIndex == 15)
+                captureWindow (tab + "-" + juce::String (width) + "x" + juce::String (height) + ".png");
             ++layoutIndex;
             if (layoutIndex == 16) setStage (Stage::writeStaleCache, "editor close and reopen persistence");
             else setStage (Stage::selectLayout, "selecting next native workspace");
@@ -607,7 +658,9 @@ return {tab,issues,viewport:{width:innerWidth,height:innerHeight,dpr:devicePixel
     juce::String stageName;
     double started = 0.0, deadline = 0.0, nextPoll = 0.0, evaluationStarted = 0.0;
     bool finished = false, evaluating = false;
-    int layoutIndex = 0;
+    int layoutIndex = 0, largeWidth = 1280, largeHeight = 850;
+    juce::Rectangle<int> desktopUserArea;
+    juce::BorderSize<int> nativeFrame;
 };
 
 START_JUCE_APPLICATION (ArrangiaEditorTestApplication)
