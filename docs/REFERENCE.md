@@ -51,10 +51,11 @@ La famille exacte de la police n’est pas identifiable avec certitude à partir
 
 - L’infobulle flottante « Plugin Preview » visible sur Settings appartient à l’environnement de capture et n’est pas reproduite comme élément permanent.
 - La piste CLAP contient ses seize pas éditables ; la capture originale n’en montre qu’un.
-- Les commandes de session JSON sont accessibles après le routage dans Settings.
+- Les commandes de session JSON et l’export MIDI sont accessibles après le routage dans Settings.
+- Depuis la version 0.2.0, l’emplacement du transport contient Play et Stop, et le tempo est éditable. Le curseur de lecture apparaît uniquement pendant une lecture réelle.
 - Les plus petites largeurs réorganisent les colonnes pour conserver l’accès aux commandes.
-- Les valeurs des vumètres proviennent uniquement de la télémétrie d’un moteur connecté. Aucune animation n’imite une sortie audio inexistante.
+- Les valeurs des vumètres proviennent du signal réel de la préécoute ou de la télémétrie d’un moteur connecté.
 
 ## Limite de cette reconstruction
 
-Les captures et le cahier des charges décrivent l’apparence du produit, mais ne fournissent pas son moteur PluginMaker ni ses banques d’origine. Ce dépôt contient l’interface, son état de prévisualisation et le contrat de connexion à un moteur. Les configurations de styles et de sessions ont été recréées pour exercer l’interface. Voir [INTEGRATION.md](INTEGRATION.md).
+Les captures et le cahier des charges décrivent l’apparence du produit, mais ne fournissent pas son moteur PluginMaker ni ses banques d’origine. Ce dépôt contient l’interface, son modèle musical, un moteur de préécoute nouvellement écrit et le contrat de connexion à un moteur natif. Les configurations de styles et de sessions ont été recréées. Voir [INTEGRATION.md](INTEGRATION.md).

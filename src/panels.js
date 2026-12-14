@@ -129,7 +129,7 @@
         stateButton('Voice leading', 'voiceLeading', state.voiceLeading, 'performance-voice-leading')) +
       '<div class="performance-macros">' + macros + '</div>' +
       '<div class="performance-grid" data-scroll="performance-grid" tabindex="0" aria-label="Musician step patterns">' + lanes + '</div>' +
-      '<p class="performance-footnote">Pitched lane values choose chord degrees; 16+ selects an arpeggio for piano or guitar. The final harmony lane stores encoded chords: use Song Architect to edit it. The host / preview Play button runs this pattern.</p>' +
+      '<p class="performance-footnote">Step height sets velocity. Pitched parts follow each bar’s chord; choose arpeggios in Band, then Generate. The harmony lane is a reference: edit chords in Song Architect. Play runs the arrangement.</p>' +
       '</section>';
   };
 
@@ -198,15 +198,16 @@
         '<div class="settings-playback-scroll" data-scroll="settings-playback" tabindex="0" aria-label="Playback and musician routing">' +
           '<section class="settings-playback"><h3 class="panel-section-title">PLAYBACK &amp; STATE</h3>' +
             '<p class="settings-headline">Real instruments. Real musical parts.</p>' +
-            '<p class="settings-playback-copy">Use the DAW transport or the browser preview’s Play button. Tempo and position are supplied by that transport, rather than an independent ARRANGIA clock. The Band switch silences accompaniment; it does not move the playhead.</p></section>' +
+            '<p class="settings-playback-copy">Press Play in the header to hear the synthesized ensemble. Set the preview tempo beside the master, or next to Play in a smaller window. A connected plugin uses its DAW transport. The Band switch silences accompaniment without moving the playhead.</p></section>' +
           '<section class="settings-midi"><h3 class="panel-section-title">EXTERNAL MIDI / MUSICIAN ROUTING</h3>' +
             '<div class="settings-routing">' + routing + '</div>' +
             '<p class="settings-routing-note">Routing choices are stored in this session. Native MIDI output and host transport require the plugin integration; this browser preview does not load external VST3 or AU instruments.</p></section>' +
           '<section class="settings-session"><h3 class="panel-section-title">SESSION STATE</h3>' +
-            '<p>Export your arrangement and settings as JSON, or restore a saved session.</p>' +
+            '<p>Save your settings as JSON, or export the arrangement as a MIDI file with one track per musician.</p>' +
             '<div class="settings-session-actions">' +
               A.button('Export session', { action: 'export-state' }) +
               A.button('Import session', { action: 'import-state' }) +
+              A.button('Export MIDI', { action: 'export-midi', className: 'primary' }) +
               A.button('Reset session', { action: 'reset-session' }) +
             '</div></section>' +
         '</div></div></section>';

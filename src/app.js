@@ -7,6 +7,8 @@
   const store=A.createStore(); A.store=store;
   const ui={sidebarQuery:'',sidebarGenre:'all',sidebarTempo:'all',sidebarFavorites:false,styleQuery:'',styleGenre:'all',styleTempo:'all',styleMood:'all',styleFavorites:false,presetQuery:'',presetGroup:'All sessions',presetFavorites:false,repeatLength:2,chordDraft:null,toastTimer:null};
   let suppressRender=false, lastFocus=null, dialogKind=null;
+  let previewStarting=false, previewRequest=0, playbackMarker=null;
+  let lastTelemetry={left:0,right:0,playing:false,clip:false,activity:{},barIndex:0,step:0};
   const read=(object,path)=>path.split('.').reduce((value,key)=>value==null?undefined:value[key],object);
   const allStyles=()=>A.STYLES;
   const currentStyle=s=>allStyles().find(x=>x.id===s.styleId)||allStyles()[0];
@@ -17,14 +19,57 @@
   const genreOptions=()=>[{value:'all',label:'All genres'},...Array.from(new Set(allStyles().map(x=>x.genre))).map(v=>({value:v,label:v}))];
   const tempoOptions=[{value:'all',label:'Any tempo'},{value:'slow',label:'Slow · < 90'},{value:'medium',label:'Medium · 90–130'},{value:'fast',label:'Fast · > 130'}];
   function star(action,value,active,label){return '<button type="button" class="star-button" data-action="'+e(action)+'" data-value="'+e(value)+'" aria-label="'+e(label)+'" title="'+e(label)+'" aria-pressed="'+!!active+'">'+A.icon('star')+'</button>';}
+  function renderTransport(s){
+    return '<div class="transport-status" role="group" aria-label="Preview transport">'+
+      button(A.icon('play')+'<span>Play</span>',{action:'preview-toggle',className:'preview-play',raw:true,attrs:'aria-label="Start audio preview" aria-pressed="false"'})+
+      button(A.icon('stop'),{action:'preview-stop',className:'preview-stop',raw:true,attrs:'aria-label="Stop audio preview"',title:'Stop preview and silence all notes'})+
+      '<span class="transport-context"><i class="led" id="transport-led"></i><span id="transport-label">PREVIEW TRANSPORT</span></span>'+
+      '<label class="preview-compact-tempo">BPM<input type="number" min="20" max="300" step="1" data-bind="bpm" aria-label="Preview tempo in BPM" value="'+e(s.bpm)+'"></label></div>';
+  }
+  function updatePreviewTransport(status){
+    status=status||A.preview?.getStatus()||{playing:false};
+    const host=store.isEngineConnected();
+    const play=root.querySelector('[data-action="preview-toggle"]');
+    if(play){
+      play.disabled=host||previewStarting;
+      play.classList.toggle('active',!!status.playing);
+      play.setAttribute('aria-pressed',String(!!status.playing));
+      play.setAttribute('aria-label',host?'Preview unavailable while a host is connected':status.playing?'Stop audio preview':'Start audio preview');
+      play.title=host?'Use the connected DAW transport.':'Play the arrangement with the built-in synthesized instruments';
+      play.innerHTML=A.icon(status.playing?'stop':'play')+'<span>'+(host?'DAW':previewStarting?'Starting':status.playing?'Playing':'Play')+'</span>';
+    }
+    const stop=root.querySelector('[data-action="preview-stop"]');
+    if(stop)stop.disabled=host;
+    const label=document.getElementById('transport-label');
+    if(label)label.textContent=host?'DAW TRANSPORT':status.playing?'BAR '+String((Number(status.barIndex)||0)+1).padStart(2,'0')+' · '+String((Number(status.step)||0)+1).padStart(2,'0')+'/16':'PREVIEW TRANSPORT';
+  }
+  async function togglePreview(){
+    if(store.isEngineConnected()){toast('Use the transport in your connected host.');return;}
+    if(A.preview?.getStatus().playing||previewStarting){stopPreview();return;}
+    if(!A.preview){toast('Audio preview is unavailable in this browser.');return;}
+    const request=++previewRequest;
+    previewStarting=true;updatePreviewTransport();
+    try{
+      const started=await A.preview.start();
+      if(request===previewRequest&&started===false){
+        toast(A.preview.getStatus().error||'Audio could not start. Press Play again to enable sound.');
+      }
+    }catch(error){toast(error.message||'Audio could not start in this browser.');}
+    finally{if(request===previewRequest){previewStarting=false;updatePreviewTransport();}}
+  }
+  function stopPreview(){
+    previewRequest++;previewStarting=false;
+    A.preview?.stop();
+    A.updateTelemetry?.({});updatePreviewTransport();
+  }
   function renderHeader(s){
     const sessions=[...A.PRESETS,...(s.snapshots||[])].map(p=>({value:p.id,label:p.name}));
     if(!sessions.some(p=>p.value===s.presetId))sessions.unshift({value:s.presetId||'current',label:s.sessionName});
     const chosen=sessions.find(p=>p.value===s.presetId); if(chosen)chosen.label=s.sessionName;
     return '<header class="topbar">'+
       '<div class="brand"><svg class="brand-mark" viewBox="0 0 50 60" fill="none" aria-hidden="true"><path d="M25 1 49 15v30L25 59 1 45V15Z" stroke="currentColor" stroke-width="2.3"/><path d="m13 43 12-29 12 29M17 35h16M1 22h7M42 38h7" stroke="currentColor" stroke-width="2.3"/></svg><div class="brand-copy"><span class="brand-eyebrow">LIBERTY MUSIC SOFTWARE</span><strong class="brand-title">ARRANGIA</strong><span class="brand-subtitle">INTELLIGENT VIRTUAL BAND</span></div></div>'+
-      '<div class="session-area"><div class="session-top">'+select('presetId',sessions,s.presetId,{label:'Session'})+button('Save',{action:'save-session',className:'session-save',title:'Save the current session'})+'</div><div class="session-controls"><span class="meter-label">METER</span>'+select('meter',['4/4','3/4','6/8','5/4','7/8'],s.meter,{attrs:'title="Time signature"'})+select('key',A.KEYS.map(value=>({value,label:value.replace('#','♯').replace('b','♭')})),s.key,{className:'key-field',attrs:'title="Musical key"'})+'<span class="transport-status"><i class="led" id="transport-led"></i><span id="transport-label">PLAY: DAW / PREVIEW TRANSPORT</span></span></div></div>'+
-      '<div class="header-right"><div class="output-area"><div class="bpm-box"><span class="micro-label">SUGGESTED BPM</span><div class="bpm-value" data-live="bpm">'+e(s.bpm)+'</div></div><div class="header-master">'+range('master.volume','Master',s.master.volume,{min:-60,max:6,step:.1,format:'db',skew:3.214})+'</div><div class="meter-display" aria-label="Host output meters"><span>L<b class="meter-track"><i id="meter-left"></i></b></span><span>R<b class="meter-track"><i id="meter-right"></i></b></span><i class="clip-led" id="clip-led"></i></div></div><div class="header-actions">'+button('<i class="led '+(s.bandEnabled?'active':'')+'"></i>Band',{action:'toggle',value:'bandEnabled',raw:true,className:'band-button '+(s.bandEnabled?'active':''),attrs:'aria-pressed="'+s.bandEnabled+'"'})+button('✦ Generate',{action:'generate',className:'primary generate-button'})+button(A.icon('refresh')+' Variation',{action:'variation',className:'variation-button',raw:true})+'<span class="seed-label">SEED '+e(s.seed)+'</span></div></div></header>';
+      '<div class="session-area"><div class="session-top">'+select('presetId',sessions,s.presetId,{label:'Session'})+button('Save',{action:'save-session',className:'session-save',title:'Save the current session'})+'</div><div class="session-controls"><span class="meter-label">METER</span>'+select('meter',['4/4','3/4','6/8','5/4','7/8'],s.meter,{attrs:'title="Time signature"'})+select('key',A.KEYS.map(value=>({value,label:value.replace('#','♯').replace('b','♭')})),s.key,{className:'key-field',attrs:'title="Musical key"'})+renderTransport(s)+'</div></div>'+
+      '<div class="header-right"><div class="output-area"><div class="bpm-box"><label class="micro-label" for="preview-tempo">TEMPO / BPM</label><input id="preview-tempo" class="bpm-value" type="number" min="20" max="300" step="1" data-bind="bpm" aria-label="Preview tempo in BPM" value="'+e(s.bpm)+'"></div><div class="header-master">'+range('master.volume','Master',s.master.volume,{min:-60,max:6,step:.1,format:'db',skew:3.214})+'</div><div class="meter-display" aria-label="Audio output meters"><span>L<b class="meter-track"><i id="meter-left"></i></b></span><span>R<b class="meter-track"><i id="meter-right"></i></b></span><i class="clip-led" id="clip-led"></i></div></div><div class="header-actions">'+button('<i class="led '+(s.bandEnabled?'active':'')+'"></i>Band',{action:'toggle',value:'bandEnabled',raw:true,className:'band-button '+(s.bandEnabled?'active':''),attrs:'aria-pressed="'+s.bandEnabled+'"'})+button('✦ Generate',{action:'generate',className:'primary generate-button'})+button(A.icon('refresh')+' Variation',{action:'variation',className:'variation-button',raw:true})+'<span class="seed-label">SEED '+e(s.seed)+'</span></div></div></header>';
   }
   function renderTabs(s){return '<nav class="navigation" aria-label="Workspaces"><div class="tabs" role="tablist" aria-label="ARRANGIA workspaces">'+A.TABS.map(tab=>'<button type="button" role="tab" class="tab" id="tab-'+e(tab)+'" aria-selected="'+(s.activeTab===tab)+'" aria-controls="workspace-panel" tabindex="'+(s.activeTab===tab?0:-1)+'" data-action="tab" data-value="'+e(tab)+'">'+e(tab.toUpperCase())+'</button>').join('')+'</div><span class="tagline">THE BAND THAT PLAYS WITH YOU.</span></nav>';}
   function filterStyles(s,large){
@@ -76,6 +121,7 @@
     const focus=options.focus===false?null:rememberFocus(); const scroll={};root.querySelectorAll('[data-scroll]').forEach(el=>{scroll[el.dataset.scroll]={top:el.scrollTop,left:el.scrollLeft};});
     const state=store.getState();root.innerHTML=renderHeader(state)+renderTabs(state)+'<div class="workspace"><div class="main-grid">'+renderStyleBrowser(state)+'<div id="workspace-panel" role="tabpanel" aria-labelledby="tab-'+e(state.activeTab)+'" tabindex="-1">'+renderMain(state)+'</div></div>'+renderBandStrips(state)+'</div>';
     root.querySelectorAll('[data-scroll]').forEach(el=>{const value=scroll[el.dataset.scroll];if(value){el.scrollTop=value.top;el.scrollLeft=value.left;}});restoreFocus(focus);
+    playbackMarker=null;A.updateTelemetry?.(lastTelemetry);updatePreviewTransport();
   }
   function toast(message){const el=document.getElementById('toast');clearTimeout(ui.toastTimer);el.textContent=message;el.classList.add('visible');ui.toastTimer=setTimeout(()=>el.classList.remove('visible'),3200);}
   A.notify=toast;
@@ -89,8 +135,17 @@
   function closeDialog(){dialogRoot.innerHTML='';dialogKind=null;if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true});else root.querySelector('[data-action="save-session"]')?.focus({preventScroll:true});}
   function resetDialog(){lastFocus=document.activeElement;dialogKind='reset';dialogRoot.innerHTML='<div class="dialog-backdrop"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><h2 id="dialog-title">Reset the current session?</h2><p>Return to the first arrangement. Save a snapshot first if you want to keep your current changes.</p><div class="dialog-actions">'+button('Cancel',{action:'close-dialog'})+button('Reset session',{action:'confirm-reset',className:'primary'})+'</div></section></div>';dialogRoot.querySelector('button').focus();}
   function exportState(){const blob=new Blob([store.serialize()],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='ARRANGIA-session.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);toast('Session exported.');}
+  function exportMIDI(){
+    const bytes=A.exportMIDI(store.getState());
+    const url=URL.createObjectURL(new Blob([bytes],{type:'audio/midi'}));
+    const link=document.createElement('a');link.href=url;link.download='ARRANGIA-arrangement.mid';link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),2000);
+    toast('MIDI exported · six musician tracks, tempo and chord markers.');
+  }
   function importState(){const input=document.createElement('input');input.type='file';input.accept='.json,application/json';input.addEventListener('change',async()=>{const file=input.files?.[0];if(!file)return;if(file.size>2*1024*1024){toast('Choose an ARRANGIA session smaller than 2 MB.');return;}try{const result=store.restore(await file.text());if(result===false)throw new Error('Invalid session');ui.chordDraft=null;render();toast('Session restored.');}catch{toast('This file is not a valid ARRANGIA session.');}});input.click();}
   const actions={
+    'preview-toggle':togglePreview,
+    'preview-stop':stopPreview,
     tab(value){if(A.TABS.includes(value)){ui.chordDraft=null;set('activeTab',value);}},
     'select-bar'(value){ui.chordDraft=null;set('selectedBar',Number(value));},
     'apply-chord':applyChord,
@@ -118,14 +173,14 @@
     'confirm-save'(){const name=document.getElementById('snapshot-name')?.value.trim();if(!name){document.getElementById('snapshot-name')?.focus();return;}try{store.saveSnapshot(name);closeDialog();toast('Session saved: '+name);}catch(error){toast(error.message||'Unable to save session.');}},
     'close-dialog':closeDialog,
     'reset-session':resetDialog,
-    'confirm-reset'(){ui.chordDraft=null;store.reset();closeDialog();toast('First session restored.');},
-    'export-state':exportState,'import-state':importState,
+    'confirm-reset'(){stopPreview();ui.chordDraft=null;store.reset();closeDialog();toast('First session restored.');},
+    'export-state':exportState,'import-state':importState,'export-midi':exportMIDI,
     'reset-midi'(id){store.dispatch('reset-midi',{musician:id||store.getState().selectedMusician});toast(store.isEngineConnected()?'MIDI reset sent to engine.':'MIDI reset requested. Connect the host engine to send notes-off.');},
     step(value){const [lane,indexText]=value.split(':');const index=Number(indexText);const s=store.getState();if(!s.patterns[lane]||index<0||index>=16)return;set('patterns.'+lane+'.'+index,s.patterns[lane][index]>0?0:96);}
   };
   function cycleStyle(delta){const s=store.getState(),list=filterStyles(s,s.activeTab==='styles');if(!list.length)return;const i=list.findIndex(v=>v.id===s.styleId);const n=i<0?(delta>0?0:list.length-1):(i+delta+list.length)%list.length;store.applyStyle(list[n].id);}
   function cyclePreset(delta){const s=store.getState(),list=filteredPresets(s);if(!list.length)return;const i=list.findIndex(v=>v.id===s.previewPresetId);const n=i<0?0:(i+delta+list.length)%list.length;set('previewPresetId',list[n].id);}
-  document.addEventListener('click',event=>{const target=event.target.closest('[data-action]');if(!target||(!root.contains(target)&&!dialogRoot.contains(target)))return;const handler=actions[target.dataset.action];if(handler){try{handler(target.dataset.value||'',target,event);}catch(error){console.error(error);toast(error.message||'This action could not be completed.');}}});
+  document.addEventListener('click',event=>{const target=event.target.closest('[data-action]');if(!target||(!root.contains(target)&&!dialogRoot.contains(target)))return;const handler=actions[target.dataset.action];if(handler){try{const result=handler(target.dataset.value||'',target,event);if(result&&typeof result.catch==='function')result.catch(error=>toast(error.message||'This action could not be completed.'));}catch(error){console.error(error);toast(error.message||'This action could not be completed.');}}});
   root.addEventListener('input',event=>{
     const input=event.target;
     if(input.id==='chord-input'){ui.chordDraft=input.value;input.removeAttribute('aria-invalid');return;}
@@ -153,13 +208,31 @@
     const step=event.target.closest('[data-action="step"]');if(step&&['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();const[lane,index]=step.dataset.value.split(':');const value=store.getState().patterns[lane][Number(index)];set('patterns.'+lane+'.'+index,Math.max(0,Math.min(127,value+(event.key==='ArrowUp'?8:-8))));}
   });
   store.subscribe(()=>{if(!suppressRender)render();});
-  // Real engine telemetry can update the meters without rebuilding the controls.
-  A.updateTelemetry=({left=0,right=0,playing=false,clip=false,activity={}}={})=>{
+  // The host and the preview use the same display path; meters measure audio.
+  A.updateTelemetry=(values={})=>{
+    const {left=0,right=0,playing=false,clip=false,activity={},barIndex=0,step=0}=values;
+    lastTelemetry={left,right,playing,clip,activity,barIndex,step};
     [['meter-left',left],['meter-right',right]].forEach(([id,value])=>{const el=document.getElementById(id);if(el)el.style.height=Math.max(0,Math.min(1,Number(value)||0))*100+'%';});
     const led=document.getElementById('transport-led');if(led)led.classList.toggle('active',!!playing);
     const clipLed=document.getElementById('clip-led');if(clipLed)clipLed.style.background=clip?'#d56a64':'';
     root.querySelectorAll('[data-musician-led]').forEach(el=>{el.style.background=activity[el.dataset.musicianLed]?'#48bf9a':'';});
+    const marker=playing?barIndex+':'+step:'stopped';
+    if(marker!==playbackMarker){
+      playbackMarker=marker;
+      root.querySelectorAll('[data-action="select-bar"]').forEach(el=>el.classList.toggle('is-playing',!!playing&&Number(el.dataset.value)===barIndex));
+      root.querySelectorAll('[data-step-index]').forEach(el=>el.classList.toggle('is-playing',!!playing&&Number(el.dataset.stepIndex)===step));
+      updatePreviewTransport(lastTelemetry);
+    }
   };
+  A.preview=typeof A.createAudioPreview==='function'?A.createAudioPreview(store,{
+    onTelemetry:values=>A.updateTelemetry(values),
+    onStatus:status=>{updatePreviewTransport(status);if(status.error)toast(status.error);}
+  }):null;
+  window.addEventListener('arrangia:engine-connection',event=>{
+    if(event.detail?.connected)stopPreview();
+    updatePreviewTransport();
+  });
+  window.addEventListener('pagehide',stopPreview);
   A.render=render;
   A.ui=ui;
   render();

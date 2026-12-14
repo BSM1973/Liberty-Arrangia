@@ -4,7 +4,7 @@
 
 L’interface est construite en HTML, CSS et JavaScript classique. Elle peut être ouverte directement ou chargée dans une WebView. Le dépôt de départ ne contenait que son README : aucun code DSP, SDK PluginMaker, wrapper AU/VST3 ou protocole de communication existant n’a été importé.
 
-Le modèle local permet de vérifier les contrôles, accords, patterns, styles, snapshots et changements d’état. La génération locale produit des données de prévisualisation. Le moteur natif reste responsable de la génération musicale utilisée en production, de la synthèse, du rendu audio et des événements MIDI.
+Le modèle local fournit les contrôles, accords, patterns, styles, snapshots et changements d’état. Un moteur Web Audio nouvellement écrit lit ces données pour la préécoute autonome. Le futur moteur natif reste responsable du rendu dans le DAW, du transport hôte, des événements MIDI et de la sauvegarde du plugin.
 
 ## Chargement
 
@@ -12,9 +12,12 @@ Le document source charge les fichiers dans cet ordre :
 
 1. `src/data.js`
 2. `src/model.js`
-3. `src/controls.js`
-4. `src/panels.js`
-5. `src/app.js`
+3. `src/score.js`
+4. `src/midi.js`
+5. `src/audio.js`
+6. `src/controls.js`
+7. `src/panels.js`
+8. `src/app.js`
 
 Les modules partagent le namespace `globalThis.Arrangia`. Après l’initialisation, `Arrangia.store` désigne le store affiché par l’application.
 
@@ -161,10 +164,28 @@ Le moteur connecté doit traiter les changements de source et les commandes de r
 - Mapper les identifiants de paramètres à ceux du plugin existant, avec les plages et unités correspondantes.
 - Relier Generate, Variation, les régénérations individuelles et Freeze au générateur natif.
 - Transmettre les événements de la grille de pas au modèle musical utilisé pour le rendu.
-- Reprendre le tempo, la position et l’état du transport du DAW ; le bandeau actuel reste un affichage de contexte.
+- Reprendre le tempo, la position et l’état du transport du DAW ; le transport de préécoute navigateur est indépendant et s’arrête à la connexion de l’adaptateur.
 - Alimenter les indicateurs d’activité et les vumètres depuis des mesures réelles.
 - Relier les changements de paramètres au mécanisme d’automation du wrapper.
 - Inclure les accords, arrangements, graines et réglages dans l’état sauvegardé par le plugin.
 - Vérifier lecture/arrêt, silence, note-off, routage MIDI, réouverture de projet et automation dans les hôtes ciblés.
 
 Les tests du dépôt couvrent l’interface et son modèle local. Une réussite de ces tests ne vaut pas validation audio ou certification AU/VST3.
+
+## Préécoute navigateur
+
+`Arrangia.preview` est l’instance de lecture autonome reliée au store de l’interface. Elle reste arrêtée au chargement ; l’appel à `start()` doit suivre un geste utilisateur. Elle ne s’attache pas à `connectEngine` et ne se présente donc pas comme un hôte natif.
+
+```js
+await Arrangia.preview.start();
+const transport = Arrangia.preview.getStatus();
+Arrangia.preview.stop();
+```
+
+Le moteur de préécoute observe l’état, planifie les notes sur l’horloge audio et transmet les niveaux de sortie à `updateTelemetry`. Les champs `barIndex` et `step` de la télémétrie permettent d’afficher le curseur de lecture sans changer la mesure sélectionnée par l’utilisateur.
+
+`connectEngine(adapter)` émet également l’événement DOM `arrangia:engine-connection` avec `{ connected: true }` ; la déconnexion émet `false`. L’interface coupe sa préécoute dès la connexion. Le moteur de préécoute refuse lui-même de démarrer lorsqu’un adaptateur est attaché. Un hôte doit continuer à alimenter la télémétrie réelle et son transport.
+
+Pour les vérifications, `Arrangia.renderPreview(state, options)` rend le même ensemble dans un `OfflineAudioContext` et retourne un `AudioBuffer`. L’appel est borné en durée et en taille ; il n’émet aucun son dans la sortie du navigateur. Voir [AUDIO.md](AUDIO.md) pour le périmètre sonore.
+
+`Arrangia.validateSession(state)` valide une session sans créer de store ni envoyer de commande à un hôte. `Arrangia.exportMIDI(state)` utilise cette validation puis retourne les octets d’un Standard MIDI File type 1. L’export ne dépend pas de la connexion d’un adaptateur et ne modifie pas son état.

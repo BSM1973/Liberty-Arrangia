@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build-ui:
-    name: Interface, state tests and standalone HTML
+    name: Interface, Web Audio preview and standalone HTML
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -30,8 +30,10 @@ jobs:
       - name: Test interface state and generation
         run: npm test
       - name: Build standalone interface
+        id: build_ui
         run: npm run build
       - name: Install browser test driver
+        id: browser_driver
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
         run: npm install --no-save --ignore-scripts --package-lock=false playwright@1.56.1
@@ -39,6 +41,11 @@ jobs:
         env:
           CHROMIUM_PATH: /usr/bin/google-chrome
         run: node tests/browser.cjs
+      - name: Verify the synthesized preview signal and transport
+        if: ${{ !cancelled() && steps.build_ui.outcome == 'success' && steps.browser_driver.outcome == 'success' }}
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+        run: node tests/audio-browser.cjs
       - name: Upload interface and integration guide
         uses: actions/upload-artifact@v7.0.2
         if: always()
@@ -47,6 +54,7 @@ jobs:
           path: |
             dist/ARRANGIA.html
             docs/INTEGRATION.md
+            docs/AUDIO.md
             README.md
           if-no-files-found: error
           retention-days: 30
@@ -59,5 +67,17 @@ jobs:
             qa/screenshots/
             qa/browser-report.json
             qa/failure.png
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload audio verification evidence
+        uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: ARRANGIA-preview-audio-${{ github.run_number }}
+          path: |
+            qa/audio-report.json
+            qa/ARRANGIA-preview.wav
+            qa/ARRANGIA-arrangement.mid
+            qa/audio-failure.png
           if-no-files-found: warn
           retention-days: 14

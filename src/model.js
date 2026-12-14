@@ -207,6 +207,15 @@
     return state;
   }
 
+  // Validate a portable session without creating a store or contacting a host.
+  A.validateSession = function validateSession(input) {
+    if (!plain(input) || input.version !== 1 || !Array.isArray(input.bars)
+      || !plain(input.musicians) || !plain(input.patterns)) {
+      throw new TypeError('This file is not a complete ARRANGIA session export.');
+    }
+    return validateState(input);
+  };
+
   function hash(value) {
     let result = 2166136261;
     for (const char of String(value)) { result ^= char.charCodeAt(0); result = Math.imul(result, 16777619); }
@@ -282,6 +291,7 @@
     }
     if (detachSharedBridge) detachSharedBridge();
     sharedBridge = adapter;
+    sendEvent('arrangia:engine-connection', { connected: Boolean(adapter) });
     detachSharedBridge = adapter ? connectSubscription(adapter, update => {
       stores.forEach(store => { if (!store.ownBridge) store.receive(update); });
     }) : null;
@@ -432,11 +442,7 @@
       serialize() { return JSON.stringify(state, null, 2); },
       restore(json) {
         const parsed = typeof json === 'string' ? JSON.parse(json) : json;
-        if (!plain(parsed) || parsed.version !== 1 || !Array.isArray(parsed.bars)
-          || !plain(parsed.musicians) || !plain(parsed.patterns)) {
-          throw new TypeError('This file is not a complete ARRANGIA session export.');
-        }
-        const next = validateState(parsed);
+        const next = A.validateSession(parsed);
         return commit(next, { action: 'session-restore', payload: { sessionName: next.sessionName } });
       },
       reset() {

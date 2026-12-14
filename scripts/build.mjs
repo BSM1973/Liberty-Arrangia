@@ -133,6 +133,7 @@ async function build() {
   if (!/<\/body\s*>/i.test(html)) throw new Error('index.html must contain a complete body element.');
   // Deferred source scripts must still run after the DOM exists when opened as a local file.
   html = html.replace(/<\/body\s*>/i, scriptBlocks.join('\n') + '\n</body>');
+  html = html.replace(/^[ \t]+$/gm, '');
   const dist = path.join(root, 'dist');
   await mkdir(dist, { recursive: true });
   await writeFile(path.join(dist, 'ARRANGIA.html'), html);
