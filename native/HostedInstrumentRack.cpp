@@ -545,8 +545,10 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
         {
             juce::OwnedArray<juce::PluginDescription> found;
             item.format->findAllTypesForFile (found, item.identifier);
+            // VST3's fast moduleinfo scan reports unknown channel counts as 0.
+            // configure() validates the real MIDI and audio buses after loading.
             for (const auto* description : found)
-                if (description->isInstrument && description->numOutputChannels > 0 && ! selfDescription (*description))
+                if (description->isInstrument && ! selfDescription (*description))
                     known.addType (*description);
         }
         catch (...)
