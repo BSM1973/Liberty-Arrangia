@@ -74,13 +74,51 @@ jobs:
         run: cmake --build build/native --config Release --parallel 2
       - name: Test the synthesis core and the actual audio processor
         run: ctest --test-dir build/native -C Release --output-on-failure
+      - name: Ad-hoc sign the macOS development bundles
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for bundle in \
+            build/native/ARRANGIA_artefacts/Release/AU/ARRANGIA.component \
+            build/native/ARRANGIA_artefacts/Release/VST3/ARRANGIA.vst3 \
+            build/native/ARRANGIA_artefacts/Release/Standalone/ARRANGIA.app; do
+            codesign --force --sign - "$bundle"
+            codesign --verify --deep --strict --verbose=2 "$bundle"
+          done
       - name: Validate the built Audio Unit with auval
         if: runner.os == 'macOS'
         shell: bash
         run: |
           set -euo pipefail
+          au_bundle=build/native/ARRANGIA_artefacts/Release/AU/ARRANGIA.component
+          au_plist="$au_bundle/Contents/Info.plist"
+          plutil -lint "$au_plist"
+          plutil -p "$au_plist" | tee build/native/au-info.log
+          test "$(/usr/libexec/PlistBuddy -c 'Print :AudioComponents:0:type' "$au_plist")" = aumu
+          test "$(/usr/libexec/PlistBuddy -c 'Print :AudioComponents:0:subtype' "$au_plist")" = Arng
+          test "$(/usr/libexec/PlistBuddy -c 'Print :AudioComponents:0:manufacturer' "$au_plist")" = Lbms
+          cp "$au_plist" build/native/au-Info.plist
+          codesign --display --verbose=2 "$au_bundle" 2>&1 | tee build/native/au-signature.log
           mkdir -p "$HOME/Library/Audio/Plug-Ins/Components"
-          ditto build/native/ARRANGIA_artefacts/Release/AU/ARRANGIA.component "$HOME/Library/Audio/Plug-Ins/Components/ARRANGIA.component"
+          ditto "$au_bundle" "$HOME/Library/Audio/Plug-Ins/Components/ARRANGIA.component"
+          # A fresh user install is not always visible to the cached registrar.
+          # No existing registrar is also valid on a clean runner.
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          component_found=false
+          for attempt in {1..15}; do
+            if auval -al > build/native/au-registration.log 2>&1 && \
+              awk '$1 == "aumu" && $2 == "Arng" && $3 == "Lbms" { found = 1 } END { exit !found }' build/native/au-registration.log; then
+              component_found=true
+              break
+            fi
+            sleep 2
+          done
+          cat build/native/au-registration.log
+          if [ "$component_found" != true ]; then
+            printf 'ARRANGIA did not register as aumu/Arng/Lbms within 30 seconds.\n' >&2
+            exit 1
+          fi
           auval -v aumu Arng Lbms 2>&1 | tee build/native/auval.log
       - name: Package macOS development binaries
         if: runner.os == 'macOS'
@@ -137,6 +175,10 @@ jobs:
             build/native/Testing/Temporary/LastTest.log
             build/native/Testing/Temporary/LastTestsFailed.log
             build/native/auval.log
+            build/native/au-info.log
+            build/native/au-Info.plist
+            build/native/au-signature.log
+            build/native/au-registration.log
             build/native/CMakeFiles/CMakeConfigureLog.yaml
           if-no-files-found: warn
           retention-days: 14

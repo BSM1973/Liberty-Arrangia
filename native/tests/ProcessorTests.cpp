@@ -64,6 +64,7 @@ struct Signal {
     double energy = 0.0;
     std::size_t sampleCount = 0;
     std::vector<juce::MidiMessage> midi;
+    std::vector<float> pcm;
 
     double rms() const { return sampleCount == 0 ? 0.0 : std::sqrt(energy / static_cast<double>(sampleCount)); }
 
@@ -121,9 +122,12 @@ void dryPiano(ArrangiaAudioProcessor& processor, int source = 0)
     }
 }
 
-Signal process(ArrangiaAudioProcessor& processor, TestPlayHead& host, int frameCount)
+Signal process(ArrangiaAudioProcessor& processor, TestPlayHead& host, int frameCount,
+               const std::vector<juce::MidiMessage>& input = {}, bool capturePcm = false)
 {
     Signal result;
+    if (capturePcm)
+        result.pcm.reserve(static_cast<std::size_t>(frameCount) * 2);
     int remaining = frameCount;
     juce::AudioBuffer<float> audio(2, blockSize);
     juce::MidiBuffer midi;
@@ -135,6 +139,9 @@ Signal process(ArrangiaAudioProcessor& processor, TestPlayHead& host, int frameC
         audio.setSize(2, count, false, false, true);
         audio.clear();
         midi.clear();
+        if (remaining == frameCount)
+            for (const auto& event : input)
+                midi.addEvent(event, 0);
         processor.processBlock(audio, midi);
         for (int channel = 0; channel < audio.getNumChannels(); ++channel) {
             const auto* samples = audio.getReadPointer(channel);
@@ -144,6 +151,8 @@ Signal process(ArrangiaAudioProcessor& processor, TestPlayHead& host, int frameC
                 result.peak = std::max(result.peak, std::abs(sample));
                 result.energy += sample * sample;
                 ++result.sampleCount;
+                if (capturePcm)
+                    result.pcm.push_back(samples[index]);
             }
         }
         for (const auto metadata : midi) {
@@ -278,6 +287,113 @@ void checkHostPpqSeek()
     require(returned.noteOnPitchClasses() == firstBar.noteOnPitchClasses(), "Returning the host to PPQ zero did not restore the first bar.");
 }
 
+void checkMidiOnlyEditsKeepAudio()
+{
+    ArrangiaAudioProcessor reference, edited;
+    TestPlayHead referenceHost, editedHost;
+    dryPiano(reference);
+    dryPiano(edited);
+    prepare(reference, referenceHost);
+    prepare(edited, editedHost);
+    process(reference, referenceHost, 4096);
+    process(edited, editedHost, 4096);
+
+    // Both changes are MIDI output settings. The internal held piano chord
+    // must continue with exactly the same waveform and envelope as the control.
+    setParameter(edited, "musicians.piano.midiChannel", 8.0f);
+    setParameter(edited, "musicians.piano.octave", 1.0f);
+    const auto control = process(reference, referenceHost, 4096, {}, true);
+    const auto changed = process(edited, editedHost, 4096, {}, true);
+    requireAudible(control, "The held reference piano chord");
+    requireAudible(changed, "The piano after MIDI-only edits");
+    require(control.pcm.size() == changed.pcm.size(), "The MIDI edit comparison has unequal output lengths.");
+    double maximumDifference = 0.0;
+    for (std::size_t i = 0; i < control.pcm.size(); ++i)
+        maximumDifference = std::max(maximumDifference, std::abs(static_cast<double>(control.pcm[i] - changed.pcm[i])));
+    require(maximumDifference <= 0.000001, "Changing only the MIDI channel/octave interrupted or altered the internal audio.");
+    std::cout << "  MIDI-only edit maximum PCM difference=" << maximumDifference << '\n';
+}
+
+void checkMidiCleanupAfterReprepare()
+{
+    ArrangiaAudioProcessor processor;
+    TestPlayHead host;
+    dryPiano(processor, 1);
+    prepare(processor, host);
+    const auto initial = process(processor, host, static_cast<int>(sampleRate * 0.05));
+    std::map<int, int> activeNotes;
+    for (const auto& event : initial.midi) {
+        if (event.isNoteOn())
+            ++activeNotes[event.getNoteNumber()];
+        else if (event.isNoteOff())
+            activeNotes[event.getNoteNumber()] = std::max(0, activeNotes[event.getNoteNumber()] - 1);
+        else if (event.getChannel() == 3 && (event.isAllNotesOff() || event.isAllSoundOff()))
+            activeNotes.clear();
+    }
+    require(std::any_of(activeNotes.begin(), activeNotes.end(), [](const auto& note) { return note.second > 0; }),
+            "The reconfiguration check requires external notes that are still sounding.");
+
+    host.playing = false;
+    processor.releaseResources();
+    processor.prepareToPlay(sampleRate, blockSize);
+    const auto cleanup = process(processor, host, blockSize);
+    require(cleanup.noteOns() == 0, "Reconfiguration started new notes while the host was stopped.");
+    for (const auto& event : cleanup.midi) {
+        if (event.getChannel() != 3)
+            continue;
+        if (event.isNoteOff())
+            activeNotes[event.getNoteNumber()] = std::max(0, activeNotes[event.getNoteNumber()] - 1);
+        else if (event.isAllNotesOff() || event.isAllSoundOff())
+            activeNotes.clear();
+    }
+    for (const auto& note : activeNotes)
+        require(note.second == 0, "releaseResources/prepareToPlay lost the cleanup of an active external MIDI note.");
+
+    host.seek(0.0);
+    host.playing = true;
+    const auto resumed = process(processor, host, static_cast<int>(sampleRate * 0.05));
+    require(resumed.noteOns() > 0, "The reconfigured processor did not resume MIDI scheduling.");
+
+    // AudioUnitReset must work without a transport transition. Audition a MIDI
+    // note with the host stopped throughout; Both also exercises voices/FX.
+    ArrangiaAudioProcessor resetProcessor;
+    TestPlayHead resetHost;
+    resetHost.playing = false;
+    setParameter(resetProcessor, "musicians.piano.solo", 1.0f);
+    setParameter(resetProcessor, "musicians.piano.source", 2.0f);
+    prepare(resetProcessor, resetHost);
+    const auto beforeReset = process(resetProcessor, resetHost, static_cast<int>(sampleRate * 0.3),
+        { juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)) });
+    requireAudible(beforeReset, "The sounding processor before Reset");
+    activeNotes.clear();
+    for (const auto& event : beforeReset.midi) {
+        if (event.isNoteOn())
+            ++activeNotes[event.getNoteNumber()];
+        else if (event.isNoteOff())
+            activeNotes[event.getNoteNumber()] = std::max(0, activeNotes[event.getNoteNumber()] - 1);
+    }
+    require(std::any_of(activeNotes.begin(), activeNotes.end(), [](const auto& note) { return note.second > 0; }),
+            "The Reset check requires active external MIDI notes.");
+    resetProcessor.reset();
+    const auto afterReset = process(resetProcessor, resetHost, static_cast<int>(sampleRate * 0.1));
+    require(afterReset.noteOns() == 0, "Reset started new notes while the host remained stopped.");
+    require(afterReset.peak < 0.0000001, "Reset retained an active voice or effect tail.");
+    for (const auto& event : afterReset.midi) {
+        if (event.getChannel() != 3)
+            continue;
+        if (event.isNoteOff())
+            activeNotes[event.getNoteNumber()] = std::max(0, activeNotes[event.getNoteNumber()] - 1);
+        else if (event.isAllNotesOff() || event.isAllSoundOff())
+            activeNotes.clear();
+    }
+    for (const auto& note : activeNotes)
+        require(note.second == 0, "Reset left an external MIDI note sounding.");
+    const auto afterNextOnset = process(resetProcessor, resetHost, static_cast<int>(sampleRate * 0.15),
+        { juce::MidiMessage::noteOn(1, 64, static_cast<juce::uint8>(100)) });
+    requireAudible(afterNextOnset, "The next incoming MIDI note after Reset");
+    require(afterNextOnset.noteOns() > 0, "Reset stopped subsequent MIDI audition.");
+}
+
 void checkStateRoundTrip()
 {
     ArrangiaAudioProcessor original;
@@ -304,6 +420,23 @@ void checkStateRoundTrip()
     const auto signal = process(restored, host, static_cast<int>(sampleRate));
     requireAudible(signal, "The restored arrangement");
     require(signal.noteOns() > 0, "State restore lost the Both MIDI routing.");
+
+    auto rangeState = original.getSessionForUI().clone();
+    auto* piano = rangeState["musicians"]["piano"].getDynamicObject();
+    require(piano != nullptr, "The native session contains no piano state.");
+    // This is the canonical snapshot after the UI swaps crossed min/max notes.
+    piano->setProperty("minNote", 108);
+    piano->setProperty("maxNote", 120);
+    auto* payload = new juce::DynamicObject();
+    payload->setProperty("path", "musicians.piano.minNote");
+    payload->setProperty("value", 108);
+    auto* command = new juce::DynamicObject();
+    command->setProperty("action", "parameter-change");
+    command->setProperty("state", rangeState);
+    command->setProperty("payload", juce::var(payload));
+    original.handleUICommand(juce::var(command));
+    require(getParameter(original, "musicians.piano.minNote") == 108.0f, "The native minimum note disagrees with the canonical UI state.");
+    require(getParameter(original, "musicians.piano.maxNote") == 120.0f, "The paired maximum note was lost when the UI swapped the note range.");
 }
 
 } // namespace
@@ -315,6 +448,8 @@ int main()
         { "Host-driven stereo audio, Stop, restart and processing with the editor closed", checkAudioAndTransport },
         { "Master automation changes the actual processBlock output", checkMasterAutomation },
         { "Internal, External and Both audio/MIDI routing with note cleanup", checkMidiRouting },
+        { "MIDI-only parameter edits preserve a held internal piano chord", checkMidiOnlyEditsKeepAudio },
+        { "Audio reconfiguration and Reset clean up external notes, synth voices and effects", checkMidiCleanupAfterReprepare },
         { "Host PPQ seeks select the correct musical bar", checkHostPpqSeek },
         { "Native state serialization restores parameters, arrangement and routing", checkStateRoundTrip }
     };

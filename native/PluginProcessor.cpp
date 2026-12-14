@@ -168,7 +168,11 @@ public:
             auto* p = owner.parameters.getParameter (d.path);
             const auto value = arrangia_native::parameterFromState (d, state);
             if (std::abs (readValue (owner.parameters.getRawParameterValue (d.path)) - value) > 0.000001f)
+            {
+                if (onlyPath.isNotEmpty()) p->beginChangeGesture();
                 p->setValueNotifyingHost (p->convertTo0to1 (value));
+                if (onlyPath.isNotEmpty()) p->endChangeGesture();
+            }
         }
     }
 
@@ -227,6 +231,10 @@ public:
                         break;
                     }
                 applyParameters (nextState, path);
+                // The UI validator swaps a crossed note range. Both bounds
+                // then change even though the user edited only one field.
+                if (path.endsWith (".minNote")) applyParameters (nextState, path.dropLastCharacters (7) + "maxNote");
+                else if (path.endsWith (".maxNote")) applyParameters (nextState, path.dropLastCharacters (7) + "minNote");
             }
         }
         else if (action == "state-patch") applyParameters (nextState, {}, command["payload"]);
@@ -265,6 +273,7 @@ public:
 
     void prepare (double rate, int blockSize)
     {
+        rememberExternalPanic();
         sampleRate = rate > 0.0 ? rate : 44100.0;
         synth.prepare (sampleRate, std::max (1, blockSize));
         prepared = true;
@@ -278,6 +287,9 @@ public:
 
     void release()
     {
+        // releaseResources has no MIDI output buffer. Preserve a panic request
+        // until the next processBlock before discarding the active note map.
+        rememberExternalPanic();
         synth.reset();
         prepared = false;
         previousPlaying = false;
@@ -350,6 +362,13 @@ public:
         for (auto& channel : externalCounts) channel.fill (0);
     }
 
+    void rememberExternalPanic() noexcept
+    {
+        for (const auto& channel : externalCounts)
+            for (const auto count : channel)
+                if (count > 0) { pendingMidiPanic = true; return; }
+    }
+
     void panic (int offset) noexcept
     {
         synth.allNotesOff (-1);
@@ -374,11 +393,12 @@ public:
 
     bool readParameters()
     {
+        routingReleases.fill (0);
         bool anySolo = false;
         for (const auto& m : musicianRefs) anySolo = anySolo || readBool (m.solo);
         const bool band = readBool (bandRef), send = readBool (sendRef);
         const int nextTranspose = readInt (transposeRef);
-        bool changed = routingValid && nextTranspose != transpose;
+        const bool globalReset = routingValid && (nextTranspose != transpose || (synthParameters.master.bandEnabled && ! band));
         transpose = nextTranspose;
         auto& master = synthParameters.master;
         master.volume = readValue (volumeRef); master.trim = readValue (trimRef); master.width = readValue (widthRef);
@@ -402,14 +422,48 @@ public:
             next.internal = source != 1; next.external = source != 0 || send;
             next.channel = readInt (refs.channel); next.octave = readInt (refs.octave);
             next.minNote = readInt (refs.minNote); next.maxNote = readInt (refs.maxNote); next.velocity = readValue (refs.velocity);
+            if (next.minNote > next.maxNote) std::swap (next.minNote, next.maxNote);
             const auto& previous = routing[index];
-            if (routingValid && (next.allowed != previous.allowed || next.internal != previous.internal || next.external != previous.external
-                || next.channel != previous.channel || next.octave != previous.octave || next.minNote != previous.minNote || next.maxNote != previous.maxNote))
-                changed = true;
+            if (routingValid)
+            {
+                if (previous.allowed && previous.internal && (! next.internal || ! next.allowed)) routingReleases[index] |= 1;
+                if (previous.allowed && previous.external && (! next.external || ! next.allowed || next.channel != previous.channel
+                    || next.octave != previous.octave || next.minNote != previous.minNote || next.maxNote != previous.maxNote))
+                    routingReleases[index] |= 2;
+            }
             routing[index] = next;
         }
         routingValid = true;
-        return changed;
+        return globalReset;
+    }
+
+    void releaseChangedRouting (int offset) noexcept
+    {
+        bool anyChange = false;
+        for (const auto flags : routingReleases) anyChange = anyChange || flags != 0;
+        if (! anyChange) return;
+        const auto releaseBinding = [&] (NoteBinding& binding)
+        {
+            const auto flags = routingReleases[static_cast<std::size_t> (binding.musician)];
+            if ((flags & 1) != 0) binding.internal = false;
+            if ((flags & 2) != 0 && binding.external)
+            {
+                emitMidi (0x80 | binding.channel, binding.externalNote, 0, offset);
+                auto& count = externalCounts[static_cast<std::size_t> (binding.channel)][static_cast<std::size_t> (binding.externalNote)];
+                if (count > 0) --count;
+                binding.external = false;
+            }
+        };
+        for (auto& binding : scoreBindings) releaseBinding (binding);
+        for (auto& channel : inputBindings) for (auto& binding : channel) releaseBinding (binding);
+        for (int i = 0; i < arrangia::kMusicianCount; ++i)
+            if ((routingReleases[static_cast<std::size_t> (i)] & 1) != 0)
+            {
+                synth.allNotesOff (i);
+                internalCounts[static_cast<std::size_t> (i)].fill (0);
+            }
+        // Shared effect returns keep their natural tails. Changing one part's
+        // MIDI destination never resets another part or the internal audio bus.
     }
 
     void updateSynthParameters() noexcept
@@ -428,7 +482,10 @@ public:
         const auto index = static_cast<std::size_t> (musician);
         const auto& route = routing[index];
         if (! route.allowed || ! currentMask[index]) return;
-        const int pitch = note + (musician == 0 ? 0 : transpose);
+        int pitch = note + (musician == 0 ? 0 : transpose);
+        // Preserve the pitch class at the MIDI boundary, matching score.js.
+        for (int i = 0; i < 4 && pitch < 0; ++i) pitch += 12;
+        for (int i = 0; i < 4 && pitch > 127; ++i) pitch -= 12;
         binding.musician = static_cast<std::uint8_t> (musician);
         if (route.internal && pitch >= 0 && pitch < 128)
         {
@@ -584,7 +641,7 @@ public:
                 scoreChanged = true;
             }
         }
-        const bool routingChanged = readParameters();
+        const bool globalParameterReset = readParameters();
         double bpm = readValue (bpmRef), ppq = expectedValid ? expectedPpq : 0.0;
         bool playing = false, hostPpq = false;
         if (standalone)
@@ -608,7 +665,8 @@ public:
         const bool seek = playing && previousPlaying && expectedValid && hostPpq
                           && std::abs (ppq - expectedPpq) > std::max (0.002, 4.0 * beatsPerSample);
         const bool requested = panicRequested.exchange (false, std::memory_order_acq_rel);
-        if (scoreChanged || routingChanged || requested || playing != previousPlaying || seek) panic (0);
+        if (scoreChanged || globalParameterReset || requested || playing != previousPlaying || seek) panic (0);
+        else releaseChangedRouting (0);
         if (playing && currentScore != nullptr)
         {
             const auto phase = positiveModulo (ppq, currentScore->totalBeats);
@@ -705,6 +763,7 @@ public:
     arrangia::Synth synth;
     arrangia::SynthParameters synthParameters;
     std::array<Routing, 6> routing {};
+    std::array<std::uint8_t, 6> routingReleases {};
     bool routingValid = false, prepared = false;
     int transpose = 0;
     double sampleRate = 44100.0, previewPpq = 0.0, expectedPpq = 0.0;
@@ -744,6 +803,7 @@ void ArrangiaAudioProcessor::parameterChanged (const juce::String&, float)
 
 void ArrangiaAudioProcessor::prepareToPlay (double rate, int blockSize) { impl->prepare (rate, blockSize); }
 void ArrangiaAudioProcessor::releaseResources() { impl->release(); }
+void ArrangiaAudioProcessor::reset() { impl->panicRequested.store (true, std::memory_order_release); }
 bool ArrangiaAudioProcessor::isBusesLayoutSupported (const BusesLayout& layout) const
 { return layout.getMainOutputChannelSet() == juce::AudioChannelSet::stereo() && layout.getMainInputChannelSet().isDisabled(); }
 void ArrangiaAudioProcessor::processBlock (juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) { impl->process (audio, midi); }

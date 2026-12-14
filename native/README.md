@@ -13,7 +13,7 @@ Le workflow **Native AU VST3 and Standalone** fournit deux archives de développ
 | macOS 11 ou plus récent | Universel : Intel `x86_64` et Apple Silicon `arm64` | `ARRANGIA.component`, `ARRANGIA.vst3`, `ARRANGIA.app` |
 | Windows 64 bits | `x64` | `ARRANGIA.vst3`, `ARRANGIA.exe` |
 
-Les archives portent la mention **unsigned-development**. Elles ne sont pas signées avec un certificat développeur et ne sont pas notarisées. Une signature ad hoc éventuellement ajoutée par les outils Apple ne constitue pas une notarisation. Les réglages de sécurité habituels du système restent applicables.
+Les archives portent la mention **unsigned-development**. Elles ne sont pas signées avec un certificat développeur et ne sont pas notarisées. Les bundles macOS reçoivent une signature locale **ad hoc**, vérifiée avant leur validation ; elle permet leur chargement sur Apple Silicon et ne constitue pas une notarisation. Les réglages de sécurité habituels du système restent applicables.
 
 ### macOS
 
@@ -101,7 +101,7 @@ Les sorties complètes se trouvent dans `build/native/ARRANGIA_artefacts/Release
 
 Le workflow compile les deux architectures macOS et Windows x64, puis exécute les tests du cœur DSP et du **véritable `ArrangiaAudioProcessor::processBlock`** : signal stéréo, transport hôte et arrêt, changement de position PPQ, automation du master, restauration d’état, routage MIDI Internal/External/Both et fonctionnement sans éditeur ouvert.
 
-Sur macOS, il copie l’Audio Unit construit dans le dossier utilisateur du runner et exécute :
+Sur macOS, il vérifie les identifiants du plist, copie l’Audio Unit construit dans le dossier utilisateur du runner, actualise le registre des composants et attend sa détection pendant 30 secondes au maximum. Il exécute ensuite :
 
 ```bash
 auval -v aumu Arng Lbms

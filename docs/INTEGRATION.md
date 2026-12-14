@@ -174,7 +174,7 @@ Le moteur connecté doit traiter les changements de source et les commandes de r
 | `arrangia:file-saved` | C++ → UI | Confirmation d’écriture après la boîte de dialogue de sauvegarde. |
 | `arrangia:host-error` | C++ → UI | Message d’erreur de l’opération. |
 
-La demande initiale `request-state` restaure la session du processeur. Les mises à jour entrantes n’émettent aucune nouvelle commande. Une révision UI permet d’ignorer un ancien écho pendant un geste récent. Dans l’application autonome, `preview-play` et `preview-stop` pilotent le transport natif ; dans le plugin, le bouton indique **DAW** et la lecture suit l’hôte. Fermer ou masquer l’éditeur ne demande jamais l’arrêt du moteur natif.
+La demande initiale `request-state` restaure la session du processeur. Les contrôles restent inactifs jusqu’à ce premier état validé pour empêcher les valeurs initiales de remplacer une session DAW. Les mises à jour entrantes n’émettent aucune nouvelle commande. Une révision UI permet d’ignorer un ancien écho pendant un geste récent. Dans l’application autonome, `preview-play` et `preview-stop` pilotent le transport natif ; dans le plugin, le bouton indique **DAW** et la lecture suit l’hôte. Fermer ou masquer l’éditeur ne demande jamais l’arrêt du moteur natif.
 
 ### Partition et audio
 
@@ -185,6 +185,10 @@ La compilation conserve tous les événements et les masques de section. Mute, S
 L’humanisation est déterministe : la partition native conserve le cycle compilé à chaque boucle. La préécoute navigateur peut faire varier l’humanisation d’un cycle à l’autre. Les profils sonores natifs reproduisent les familles de la préécoute, sans prétendre produire des échantillons identiques entre C++ et Web Audio.
 
 Le processeur suit le BPM, la position PPQ et l’état de lecture de `AudioPlayHead`, boucle sur la longueur de l’arrangement et libère les notes aux arrêts ou changements de position. Les paramètres natifs de mixage et de routage sont accessibles à l’automation via `AudioProcessorValueTreeState`. L’état hôte comprend la session, ses snapshots et la partition compilée ; il peut être restauré et joué sans ouvrir l’éditeur.
+
+La version 0.3.0 expose **119 paramètres natifs** : 17 globaux et 17 pour chacun des six musiciens. Les accords, styles, patterns et paramètres de génération font partie de la session ; ils ne constituent pas tous des paramètres d’automation du DAW. L’entrée MIDI joue le musicien sélectionné, même à l’arrêt du transport. Elle traite les Note On/Off et les commandes de remise à zéro CC120/123 ; sustain, pitch bend et MPE ne sont pas interprétés par cette première version.
+
+Le processeur borne les partitions à 64 mesures et 32 768 notes, avec 8 192 actions par bloc. Il publie les compteurs d’épuisement MIDI ou de planification dans la télémétrie et programme un arrêt de récupération si ces limites sont atteintes. Les imports et exports de session sont limités à 8 Mio décodés. La validation des partitions et des fichiers chargés a lieu en dehors du callback audio.
 
 ### Vérifications
 
