@@ -136,7 +136,7 @@ jobs:
             esac
             source="build/native/ARRANGIA_artefacts/Release/$format/$bundle"
             test -d "$source"
-            lipo -verify_arch x86_64 arm64 "$source/Contents/MacOS/ARRANGIA"
+            lipo "$source/Contents/MacOS/ARRANGIA" -verify_arch x86_64 arm64
             ditto "$source" "$stage/$bundle"
           done
           cp native/README.md "$stage/INSTALLATION.md"
