@@ -7,6 +7,7 @@ namespace arrangia {
 
 constexpr int kMusicianCount = 6;
 constexpr int kMaxVoices = 128;
+constexpr int kMaxInternalLatencySamples = 65536;
 enum class Musician : int { Drums = 0, Bass, Piano, Guitar, Organ, Lead };
 
 struct MusicianSettings {
@@ -91,6 +92,17 @@ public:
     // that part; shared effect tails can remain until a global reset/panic.
     void allNotesOff(int musician = -1) noexcept;
     void render(float* left, float* right, int numSamples) noexcept;
+    // Audio from hosted instruments is already aligned by the rack. Null input
+    // pointers are silent; stereo inputs use a unity-centre balance control.
+    // Inputs join the channel fader/sends before shared effects and the master,
+    // without the internal oscillator calibration or instrument tone filter.
+    void renderWithExternal(float* left, float* right, int numSamples,
+                            const std::array<const float*, kMusicianCount>& externalLeft,
+                            const std::array<const float*, kMusicianCount>& externalRight) noexcept;
+    // Delays only the six internal synth parts, before their filters/mix. The
+    // history is preallocated by prepare and retained across delay changes.
+    void setInternalLatencySamples(int numSamples) noexcept;
+    int internalLatencySamples() const noexcept;
 
     // Measurements describe this Synth's contribution in the last render call.
     SynthDiagnostics diagnostics() const noexcept;

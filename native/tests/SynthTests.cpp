@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <limits>
 #include <new>
@@ -305,10 +306,122 @@ void sampleRatesBlocksAndFiniteTails() {
     }
 }
 
+Audio externalSignal(const SynthParameters& parameters, int count = 8192, int pulseFrames = -1,
+                     int latency = 0, bool invalidSample = false) {
+    Synth synth; synth.prepare(48000, 127); synth.setParameters(parameters); synth.reset();
+    synth.setInternalLatencySamples(latency);
+    std::vector<float> inputLeft(static_cast<std::size_t>(count), .2f), inputRight(static_cast<std::size_t>(count), -.1f);
+    if (pulseFrames >= 0) {
+        std::fill(inputLeft.begin() + pulseFrames, inputLeft.end(), 0);
+        std::fill(inputRight.begin() + pulseFrames, inputRight.end(), 0);
+    }
+    if (invalidSample) { inputLeft[0] = std::numeric_limits<float>::quiet_NaN(); inputRight[1] = std::numeric_limits<float>::infinity(); }
+    Audio result; result.left.resize(inputLeft.size()); result.right.resize(inputRight.size());
+    for (int position = 0; position < count;) {
+        const int frames = std::min(127, count - position);
+        std::array<const float*, arrangia::kMusicianCount> left{}, right{};
+        left[2] = inputLeft.data() + position; right[2] = inputRight.data() + position;
+        synth.renderWithExternal(result.left.data() + position, result.right.data() + position, frames, left, right);
+        position += frames;
+    }
+    return result;
+}
+
+void externalStereoCalibrationControlsAndEffects() {
+    auto p = dryParameters(2); p.musicians[2].level = 1; p.master.volume = 0; p.master.limiter = false;
+    auto unity = externalSignal(p);
+    require(std::abs(unity.left.back() - .2f) < 1.0e-6f && std::abs(unity.right.back() + .1f) < 1.0e-6f,
+            "Hosted stereo audio was collapsed, panned down at centre, or received oscillator calibration");
+    auto dark = p; dark.musicians[2].toneAmount = 0;
+    const auto darkAudio = externalSignal(dark);
+    require(std::memcmp(unity.left.data(), darkAudio.left.data(), unity.left.size() * sizeof(float)) == 0,
+            "Internal instrument tone filter changed hosted audio");
+    auto quieter = p; quieter.musicians[2].level = .5f;
+    const auto quietAudio = externalSignal(quieter);
+    require(std::abs(quietAudio.left.back() - .1f) < 1.0e-6f, "Hosted audio bypassed its musician fader");
+    quieter = p; quieter.master.volume = -6;
+    require(std::abs(externalSignal(quieter).left.back() / unity.left.back() - std::pow(10.0, -.3)) < 1.0e-5,
+            "Hosted audio bypassed the master volume");
+    auto pan = p; pan.musicians[2].pan = -1;
+    const auto left = externalSignal(pan);
+    require(stats(left.right).peak == 0 && std::abs(left.left.back() - .2f) < 1.0e-6f, "Hosted left stereo balance is incorrect");
+    pan.musicians[2].pan = 1;
+    const auto right = externalSignal(pan);
+    require(stats(right.left).peak == 0 && std::abs(right.right.back() + .1f) < 1.0e-6f, "Hosted right stereo balance is incorrect");
+    auto muted = p; muted.musicians[2].enabled = false;
+    require(stats(externalSignal(muted).left).peak == 0, "Muted/unsoloed musician leaked hosted audio");
+    muted = p; muted.master.bandEnabled = false;
+    require(stats(externalSignal(muted).left).peak == 0, "Band-off leaked hosted audio");
+    auto wet = p; wet.effects.delay = 1; wet.effects.delayTime = .02f; wet.effects.feedback = .4f; wet.musicians[2].delay = 1;
+    const auto dryPulse = externalSignal(p, 8192, 64), wetPulse = externalSignal(wet, 8192, 64);
+    require(stats(dryPulse.left, 960, 1920).peak < 1.0e-9 && stats(wetPulse.left, 960, 1920).peak > .01,
+            "Hosted audio did not feed the shared post-fader delay send");
+    wet = p; wet.effects.reverb = 1; wet.musicians[2].reverb = 1;
+    require(stats(externalSignal(wet, 8192, 64).left, 2000, 7000).rms > .00001, "Hosted reverb send is silent");
+    const auto finite = externalSignal(p, 8192, -1, 0, true);
+    require(stats(finite.left).peak < 1 && stats(finite.right).peak < 1, "Invalid plug-in sample poisoned the shared bus");
+}
+
+void nullExternalIsBitIdentical() {
+    Synth original, external; original.prepare(48000, 256); external.prepare(48000, 256);
+    SynthParameters parameters;
+    original.setParameters(parameters); external.setParameters(parameters);
+    for (int part = 0; part < arrangia::kMusicianCount; ++part) {
+        original.noteOn(part, part == 0 ? 36 : 60, .4f); external.noteOn(part, part == 0 ? 36 : 60, .4f);
+    }
+    std::array<float, 256> leftA{}, rightA{}, leftB{}, rightB{};
+    const std::array<const float*, arrangia::kMusicianCount> empty{};
+    for (int block = 0; block < 96; ++block) {
+        leftA.fill(0); rightA.fill(0); leftB.fill(0); rightB.fill(0);
+        if (block == 20) {
+            parameters.master.volume = -12; parameters.musicians[2].pan = .5f;
+            original.setParameters(parameters); external.setParameters(parameters);
+        }
+        original.render(leftA.data(), rightA.data(), 256);
+        external.renderWithExternal(leftB.data(), rightB.data(), 256, empty, empty);
+        require(std::memcmp(leftA.data(), leftB.data(), sizeof(leftA)) == 0 &&
+                std::memcmp(rightA.data(), rightB.data(), sizeof(rightA)) == 0,
+                "Null external inputs changed the internal audio bits");
+    }
+}
+
+void internalLatencyIsExactAndDoesNotDelayHostedAudio() {
+    auto p = dryParameters(5); p.master.limiter = false; p.master.volume = -12;
+    Synth plain, delayed; plain.prepare(48000, 511); delayed.prepare(48000, 511);
+    delayed.setInternalLatencySamples(137);
+    const auto reference = renderNote(plain, p, 5, 69, .6, .3, 127);
+    const auto shifted = renderNote(delayed, p, 5, 69, .6, .3, 511);
+    require(stats(shifted.left, 0, 137).peak == 0, "Internal latency emitted audio too early");
+    require(std::memcmp(reference.left.data(), shifted.left.data() + 137, (reference.left.size() - 137) * sizeof(float)) == 0,
+            "Internal latency is not an exact sample delay before the mix");
+    auto externalParameters = dryParameters(2); externalParameters.master.limiter = false;
+    const auto externalZero = externalSignal(externalParameters), externalDelayed = externalSignal(externalParameters, 8192, -1, 137);
+    require(std::memcmp(externalZero.left.data(), externalDelayed.left.data(), externalZero.left.size() * sizeof(float)) == 0,
+            "The synth delayed already-aligned hosted audio a second time");
+    delayed.setInternalLatencySamples(-20); require(delayed.internalLatencySamples() == 0, "Negative latency was not clamped");
+    delayed.setInternalLatencySamples(1000000);
+    require(delayed.internalLatencySamples() == arrangia::kMaxInternalLatencySamples, "Latency escaped the preallocated capacity");
+    delayed.setInternalLatencySamples(512); delayed.reset(); delayed.setParameters(p); delayed.noteOn(5, 69, .6f);
+    std::array<float, 256> left{}, right{};
+    delayed.render(left.data(), right.data(), 256); delayed.allNotesOff(5);
+    delayed.render(left.data(), right.data(), 256); delayed.render(left.data(), right.data(), 256);
+    require(std::all_of(left.begin(), left.end(), [](float value) { return value == 0; }), "A panic left notes queued in the internal latency history");
+
+    plain.reset(); plain.setParameters(p); plain.noteOn(5, 69, .6f);
+    for (int i = 0; i < 16; ++i) { left.fill(0); right.fill(0); plain.render(left.data(), right.data(), 256); }
+    plain.setInternalLatencySamples(137); left.fill(0); right.fill(0); plain.render(left.data(), right.data(), 256);
+    require(stats(std::vector<float>(left.begin(), left.end())).rms > .001,
+            "Changing latency discarded the existing history and inserted a silent gap");
+    require(std::isfinite(plain.diagnostics().rmsLeft), "Latency change produced a non-finite result");
+}
+
 void boundedVoicesAndNoRealtimeAllocations() {
     Synth synth; synth.prepare(48000, 256);
     SynthParameters p; synth.setParameters(p);
     std::array<float, 256> l{}, r{};
+    std::array<const float*, arrangia::kMusicianCount> hostedLeft{}, hostedRight{};
+    std::array<float, 256> hosted{}; hosted.fill(.01f);
+    hostedLeft[2] = hosted.data(); hostedRight[2] = hosted.data();
     // Warm up all DSP branches before measuring language-runtime allocations.
     for (int id = 0; id < 6; ++id) synth.noteOn(id, 60, .8f);
     synth.render(l.data(), r.data(), 256); synth.reset();
@@ -326,6 +439,8 @@ void boundedVoicesAndNoRealtimeAllocations() {
         for (std::size_t i = 0; i < l.size(); ++i) finiteOutput = finiteOutput && std::isfinite(l[i]) && std::isfinite(r[i]);
         for (int id = 0; id < 6; ++id) synth.noteOff(id, 60);
         synth.allNotesOff(2); synth.allNotesOff(-1); synth.reset();
+        synth.setInternalLatencySamples(round * 37);
+        synth.renderWithExternal(l.data(), r.data(), 256, hostedLeft, hostedRight);
     }
     p.musicians[1].level = std::numeric_limits<float>::quiet_NaN();
     p.master.trim = std::numeric_limits<float>::infinity();
@@ -344,7 +459,7 @@ void boundedVoicesAndNoRealtimeAllocations() {
 } // namespace
 
 int main() {
-    const std::array<std::pair<const char*, void (*)()>, 9> tests{{
+    const std::array<std::pair<const char*, void (*)()>, 12> tests{{
         {"silence and additive output", silenceAndAdditiveOutput},
         {"six musicians and 36 distinct tones", everyMusicianAndToneProducesDistinctAudio},
         {"pitch and octave transposition", pitchAndOctave},
@@ -353,6 +468,9 @@ int main() {
         {"audible effects and master processing", effectsAndMasterProcessingAreAudible},
         {"default ensemble calibration", defaultEnsembleHasUsefulLevel},
         {"sample rates, block sizes and finite tails", sampleRatesBlocksAndFiniteTails},
+        {"external stereo calibration, controls and sends", externalStereoCalibrationControlsAndEffects},
+        {"null external input bit identity", nullExternalIsBitIdentical},
+        {"internal latency and hosted alignment", internalLatencyIsExactAndDoesNotDelayHostedAudio},
         {"bounded voices and no realtime allocations", boundedVoicesAndNoRealtimeAllocations}
     }};
     int failed = 0;

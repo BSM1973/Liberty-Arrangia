@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(ARRANGIA VERSION 0.3.1 LANGUAGES C CXX)
+project(ARRANGIA VERSION 0.4.0 LANGUAGES C CXX)
 
 include(CTest)
 option(ARRANGIA_CORE_ONLY "Build the portable synth and its tests without JUCE" OFF)
@@ -108,12 +108,17 @@ target_sources(ARRANGIA PRIVATE
     native/NativeSession.cpp
     native/NativeSession.h
     native/PluginEditor.cpp
-    native/PluginEditor.h)
+    native/PluginEditor.h
+    native/HostedInstrumentRack.cpp
+    native/HostedInstrumentRack.h)
 target_include_directories(ARRANGIA PUBLIC native)
 target_compile_definitions(ARRANGIA PUBLIC
     JUCE_WEB_BROWSER=1
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
+    JUCE_PLUGINHOST_VST3=1
+    JUCE_PLUGINHOST_VST=0
+    JUCE_PLUGINHOST_AU=$<BOOL:${APPLE}>
     $<$<PLATFORM_ID:Windows>:JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1>)
 target_link_libraries(ARRANGIA
     PRIVATE
@@ -185,4 +190,63 @@ if(BUILD_TESTING)
     add_test(NAME ArrangiaEditorTests COMMAND ArrangiaEditorTests
         --output "${CMAKE_BINARY_DIR}/editor-evidence")
     set_tests_properties(ArrangiaEditorTests PROPERTIES TIMEOUT 210 RUN_SERIAL TRUE)
+
+    # A real, deterministic third-party instrument exercises the host boundary.
+    # It is kept out of the ARRANGIA product bundles and installer inputs.
+    set(arrangia_fixture_formats VST3)
+    if(APPLE)
+        list(APPEND arrangia_fixture_formats AU)
+    endif()
+    juce_add_plugin(ArrangiaHostedFixture
+        VERSION ${PROJECT_VERSION}
+        COMPANY_NAME "Liberty Music Software"
+        BUNDLE_ID "com.libertymusicsoftware.arrangia.hosted-fixture"
+        PLUGIN_MANUFACTURER_CODE Lbms
+        PLUGIN_CODE Afxt
+        PRODUCT_NAME "ARRANGIA Hosted Fixture"
+        DESCRIPTION "Deterministic instrument for native hosting tests only"
+        IS_SYNTH TRUE
+        NEEDS_MIDI_INPUT TRUE
+        NEEDS_MIDI_OUTPUT TRUE
+        IS_MIDI_EFFECT FALSE
+        COPY_PLUGIN_AFTER_BUILD FALSE
+        NEEDS_WEB_BROWSER FALSE
+        NEEDS_CURL FALSE
+        FORMATS ${arrangia_fixture_formats}
+        VST3_CATEGORIES Instrument Synth)
+    target_sources(ArrangiaHostedFixture PRIVATE native/tests/fixture/HostedFixture.cpp)
+    target_compile_definitions(ArrangiaHostedFixture PUBLIC
+        JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
+        JUCE_PLUGINHOST_VST3=0 JUCE_PLUGINHOST_VST=0 JUCE_PLUGINHOST_AU=0)
+    target_link_libraries(ArrangiaHostedFixture PRIVATE juce::juce_audio_utils
+        PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
+    juce_add_gui_app(ArrangiaHostedInstrumentTests
+        PRODUCT_NAME "ArrangiaHostedInstrumentTests"
+        COMPANY_NAME "Liberty Music Software"
+        BUNDLE_ID "com.libertymusicsoftware.arrangia.hosted-tests"
+        NEEDS_WEB_BROWSER TRUE
+        NEEDS_WEBVIEW2 ${arrangia_needs_webview2}
+        NEEDS_CURL FALSE)
+    target_sources(ArrangiaHostedInstrumentTests PRIVATE native/tests/HostedInstrumentTests.cpp)
+    target_include_directories(ArrangiaHostedInstrumentTests PRIVATE "${JUCE_MODULES_DIR}")
+    get_target_property(arrangia_hosted_test_definitions ArrangiaHostedInstrumentTests COMPILE_DEFINITIONS)
+    list(REMOVE_ITEM arrangia_hosted_test_definitions JUCE_STANDALONE_APPLICATION=1)
+    set_property(TARGET ArrangiaHostedInstrumentTests PROPERTY COMPILE_DEFINITIONS "${arrangia_hosted_test_definitions}")
+    target_compile_definitions(ArrangiaHostedInstrumentTests PRIVATE
+        JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1
+        JucePlugin_Build_Standalone=1
+        JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
+    target_link_libraries(ArrangiaHostedInstrumentTests PRIVATE ARRANGIA ArrangiaEmbeddedAssets)
+    add_dependencies(ArrangiaHostedInstrumentTests ArrangiaHostedFixture_VST3)
+    set(arrangia_hosted_test_arguments
+        --fixture-vst3 "$<GENEX_EVAL:$<TARGET_PROPERTY:ArrangiaHostedFixture_VST3,JUCE_PLUGIN_ARTEFACT_FILE>>"
+        --output "${CMAKE_BINARY_DIR}/hosted-evidence")
+    if(APPLE)
+        add_dependencies(ArrangiaHostedInstrumentTests ArrangiaHostedFixture_AU)
+        list(APPEND arrangia_hosted_test_arguments
+            --fixture-au "$<GENEX_EVAL:$<TARGET_PROPERTY:ArrangiaHostedFixture_AU,JUCE_PLUGIN_ARTEFACT_FILE>>")
+    endif()
+    add_test(NAME ArrangiaHostedInstrumentTests COMMAND ArrangiaHostedInstrumentTests ${arrangia_hosted_test_arguments})
+    set_tests_properties(ArrangiaHostedInstrumentTests PROPERTIES TIMEOUT 240 RUN_SERIAL TRUE)
 endif()

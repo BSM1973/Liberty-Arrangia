@@ -1,4 +1,4 @@
-# ARRANGIA natif — version de développement 0.3.1
+# ARRANGIA natif — version de développement 0.4.0
 
 Cette version intègre l’interface ARRANGIA dans un instrument **Audio Unit, VST3 et Standalone**. Le processeur C++ synthétise les six musiciens et suit le transport de l’hôte. L’éditeur utilise les ressources HTML, JavaScript et polices embarquées dans le binaire ; aucun serveur web local ni téléchargement de l’interface n’est nécessaire.
 
@@ -36,6 +36,28 @@ L’éditeur nécessite **Microsoft Edge WebView2 Runtime**. Le chargeur WebView
 Charger ARRANGIA sur une piste instrument, puis démarrer le transport de la station audionumérique. Le calcul du son continue lorsque l’éditeur est fermé. Le routage **Internal**, **External MIDI** ou **Both** permet de choisir la sortie de chaque musicien. La réception du MIDI émis par un instrument dépend des possibilités de routage de l’hôte.
 
 Dans l’application autonome, sélectionner le périphérique audio avec les réglages de l’application et utiliser son transport. Les versions navigateur et native utilisent la même interface ; le son natif est calculé dans le processeur C++.
+
+### Remplacer un instrument par un plugin
+
+Chaque tranche possède un bouton **Plugin…**. **Scan installed** recherche les
+instruments dans les emplacements habituels ; **Browse…** ajoute un fichier ou
+bundle choisi à la liste. Sélectionner l’instrument puis **Load instrument**.
+**Open editor** ouvre ses réglages ; **Use internal instrument** le retire et
+réactive la synthèse de la tranche. Un bypass rend l’instrument local silencieux.
+
+Les formats hébergés sont VST3 sur les deux plateformes et Audio Unit sur Mac.
+Le plugin reçoit les notes du musicien sur son propre canal 1. Le réglage
+**DAW MIDI channel** concerne la sortie MIDI vers l’hôte, indépendante du plugin
+chargé. Les modes **Local instrument**, **MIDI to DAW** et **Local + MIDI to DAW**
+conservent les valeurs de routage des sessions précédentes.
+
+Les projets du DAW mémorisent la description et l’état de chaque instrument.
+Un plugin manquant est signalé sans remplacement automatique de son son.
+Les exports JSON d’arrangement et les snapshots de l’interface ne contiennent
+pas les états binaires des plugins. L’hébergement d’un instrument commercial
+nécessite son installation, son activation et une architecture compatible avec
+le processus ARRANGIA. Les effets audio, les VST2 et les AAX ne font pas partie
+de ce rack d’instruments.
 
 ## Compiler
 

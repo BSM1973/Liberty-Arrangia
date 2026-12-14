@@ -48,6 +48,7 @@ struct NativeScore
 {
     double beatsPerBar = 4.0, totalBeats = 4.0;
     int numBars = 1;
+    int numerator = 4, denominator = 4;
     std::array<std::array<bool, musicianCount>, maxBars> masks {};
     std::vector<ScoreEvent> events;
 };

@@ -105,7 +105,7 @@ jobs:
             "-DARRANGIA_JUCE_SOURCE_DIR=$env:GITHUB_WORKSPACE/qa/deps/JUCE" `
             "-DJUCE_WEBVIEW2_PACKAGE_LOCATION=$env:RUNNER_TEMP/arrangia-webview2" `
             -DBUILD_TESTING=ON
-      - name: Build native plugins and their processor host and editor tests
+      - name: Build native plugins and their processor hosting and editor tests
         run: cmake --build build/native --config Release --parallel 2
       - name: Ad-hoc sign the macOS development bundles
         if: runner.os == 'macOS'
@@ -116,14 +116,45 @@ jobs:
             build/native/ARRANGIA_artefacts/Release/AU/ARRANGIA.component \
             build/native/ARRANGIA_artefacts/Release/VST3/ARRANGIA.vst3 \
             build/native/ARRANGIA_artefacts/Release/Standalone/ARRANGIA.app \
-            build/native/ArrangiaEditorTests_artefacts/Release/ArrangiaEditorTests.app; do
+            build/native/ArrangiaEditorTests_artefacts/Release/ArrangiaEditorTests.app \
+            build/native/ArrangiaHostedInstrumentTests_artefacts/Release/ArrangiaHostedInstrumentTests.app \
+            "build/native/ArrangiaHostedFixture_artefacts/Release/VST3/ARRANGIA Hosted Fixture.vst3" \
+            "build/native/ArrangiaHostedFixture_artefacts/Release/AU/ARRANGIA Hosted Fixture.component"; do
             codesign --force --sign - "$bundle"
             codesign --verify --deep --strict --verbose=2 "$bundle"
           done
           host_binary=build/native/ArrangiaPluginHostTests_artefacts/Release/ArrangiaPluginHostTests
           codesign --force --sign - "$host_binary"
           codesign --verify --strict --verbose=2 "$host_binary"
-      - name: Test the DSP processor loaded VST3 bundle and real native editor
+      - name: Register the macOS test instrument for real Audio Unit hosting
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture="build/native/ArrangiaHostedFixture_artefacts/Release/AU/ARRANGIA Hosted Fixture.component"
+          plist="$fixture/Contents/Info.plist"
+          plutil -lint "$plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :AudioComponents:0:type' "$plist")" = aumu
+          test "$(/usr/libexec/PlistBuddy -c 'Print :AudioComponents:0:subtype' "$plist")" = Afxt
+          test "$(/usr/libexec/PlistBuddy -c 'Print :AudioComponents:0:manufacturer' "$plist")" = Lbms
+          mkdir -p "$HOME/Library/Audio/Plug-Ins/Components"
+          ditto "$fixture" "$HOME/Library/Audio/Plug-Ins/Components/ARRANGIA Hosted Fixture.component"
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          registered=false
+          for attempt in {1..15}; do
+            if auval -al > build/native/fixture-au-registration.log 2>&1 && \
+              awk '$1 == "aumu" && $2 == "Afxt" && $3 == "Lbms" { found = 1 } END { exit !found }' build/native/fixture-au-registration.log; then
+              registered=true
+              break
+            fi
+            sleep 2
+          done
+          cat build/native/fixture-au-registration.log
+          if [ "$registered" != true ]; then
+            printf 'The hosted test instrument did not register as aumu/Afxt/Lbms within 30 seconds.\n' >&2
+            exit 1
+          fi
+      - name: Test DSP production VST3 hosting real external instruments and native editors
         run: ctest --test-dir build/native -C Release --output-on-failure
       - name: Validate the built Audio Unit with auval
         if: runner.os == 'macOS'
@@ -198,6 +229,26 @@ jobs:
           Copy-Item qa/deps/JUCE/LICENSE.md "$stage/JUCE-LICENSE.md"
           Copy-Item assets/FONT-LICENSE.txt "$stage/Inter-FONT-LICENSE.txt"
           Compress-Archive -Path "$stage/*" -DestinationPath "artifacts/ARRANGIA-$version-Windows-x64-unsigned-development.zip"
+      - name: Archive the macOS test instrument separately from product binaries
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage=build/ARRANGIA-hosted-test-fixture-macOS
+          mkdir -p "$stage" test-artifacts
+          ditto "build/native/ArrangiaHostedFixture_artefacts/Release/VST3/ARRANGIA Hosted Fixture.vst3" "$stage/ARRANGIA Hosted Fixture.vst3"
+          ditto "build/native/ArrangiaHostedFixture_artefacts/Release/AU/ARRANGIA Hosted Fixture.component" "$stage/ARRANGIA Hosted Fixture.component"
+          cp native/tests/fixture/HostedFixture.cpp "$stage/HostedFixture.cpp"
+          ditto -c -k --sequesterRsrc --keepParent "$stage" test-artifacts/ARRANGIA-hosted-test-fixture-macOS.zip
+      - name: Archive the Windows test instrument separately from product binaries
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $stage = 'build/ARRANGIA-hosted-test-fixture-Windows'
+          New-Item -ItemType Directory -Force $stage, test-artifacts | Out-Null
+          Copy-Item 'build/native/ArrangiaHostedFixture_artefacts/Release/VST3/ARRANGIA Hosted Fixture.vst3' $stage -Recurse
+          Copy-Item native/tests/fixture/HostedFixture.cpp "$stage/HostedFixture.cpp"
+          Compress-Archive -Path "$stage/*" -DestinationPath test-artifacts/ARRANGIA-hosted-test-fixture-Windows.zip
       - name: Upload native development binaries
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -205,6 +256,13 @@ jobs:
           path: artifacts/*.zip
           if-no-files-found: error
           retention-days: 30
+      - name: Upload the instrument used by native hosting tests
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ARRANGIA-hosted-test-fixture-${{ matrix.artifact }}-${{ github.run_number }}
+          path: test-artifacts/*.zip
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload native verification logs
         uses: actions/upload-artifact@v7.0.2
         if: always()
@@ -218,8 +276,10 @@ jobs:
             build/native/au-Info.plist
             build/native/au-signature.log
             build/native/au-registration.log
+            build/native/fixture-au-registration.log
             build/native/vst3-results.json
             build/native/editor-evidence/
+            build/native/hosted-evidence/
             build/native/webview2-runtime.json
             build/native/CMakeFiles/CMakeConfigureLog.yaml
           if-no-files-found: warn

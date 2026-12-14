@@ -46,6 +46,10 @@ jobs:
         env:
           CHROMIUM_PATH: /usr/bin/google-chrome
         run: node tests/audio-browser.cjs
+      - name: Verify the hosted instrument chooser and native command contract
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+        run: node tests/plugins-browser.cjs
       - name: Upload interface and integration guide
         uses: actions/upload-artifact@v7.0.2
         if: always()
@@ -67,6 +71,8 @@ jobs:
             qa/screenshots/
             qa/browser-report.json
             qa/failure.png
+            qa/plugins-browser-results.json
+            qa/plugins-*.png
           if-no-files-found: warn
           retention-days: 14
       - name: Upload audio verification evidence

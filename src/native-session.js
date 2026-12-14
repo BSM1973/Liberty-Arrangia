@@ -31,8 +31,10 @@
     }
     const timing = A.scoreTiming(state);
     const beatsPerSecond = timing.bpm / 60;
+    const [numerator, denominator] = state.meter.split('/').map(Number);
     return {
       version: 1,
+      timeSignature: { numerator, denominator },
       beatsPerBar: timing.barDuration * beatsPerSecond,
       bars: state.bars.map((bar, index) => ({
         musicians: masks[index],

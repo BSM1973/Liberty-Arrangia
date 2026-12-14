@@ -1,12 +1,24 @@
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
+#include "HostedInstrumentRack.h"
+#include "NativeSession.h"
 #include "ArrangiaAssets.h"
 #include <algorithm>
 #include <cstring>
 #include <exception>
 #include <limits>
+#include <stdexcept>
 
-namespace { constexpr int maximumTransferBytes = 8 * 1024 * 1024; }
+namespace {
+constexpr int maximumTransferBytes = 8 * 1024 * 1024;
+int musicianIndex (const juce::var& payload)
+{
+    const auto id = payload["musician"].toString();
+    for (std::size_t i = 0; i < arrangia_native::musicianIds.size(); ++i)
+        if (id == arrangia_native::musicianIds[i]) return static_cast<int> (i);
+    throw std::invalid_argument ("Choose a valid ARRANGIA musician.");
+}
+}
 
 class ArrangiaAudioProcessorEditor::EmbeddedBrowser final : public juce::WebBrowserComponent
 {
@@ -26,6 +38,7 @@ juce::WebBrowserComponent::Options ArrangiaAudioProcessorEditor::makeBrowserOpti
 {
     auto* info = new juce::DynamicObject();
     info->setProperty ("standalone", processor.isStandalone());
+    info->setProperty ("pluginHosting", true);
    #ifdef JucePlugin_VersionString
     info->setProperty ("version", JucePlugin_VersionString);
    #else
@@ -79,6 +92,7 @@ ArrangiaAudioProcessorEditor::ArrangiaAudioProcessorEditor (ArrangiaAudioProcess
     setResizeLimits (960, 640, 2560, 1700);
     setSize (1280, 850);
     lastRevision = std::numeric_limits<std::uint64_t>::max();
+    lastPluginRevision = std::numeric_limits<std::uint64_t>::max();
     startTimerHz (20);
 }
 
@@ -86,6 +100,8 @@ ArrangiaAudioProcessorEditor::~ArrangiaAudioProcessorEditor()
 {
     stopTimer();
     fileChooser.reset();
+    for (int slot = 0; slot < arrangia::HostedInstrumentRack::slotCount; ++slot)
+        processor.hostedInstruments().closeEditor (slot);
     browser.reset();
     // Closing an editor never changes transport or stops the native processor.
 }
@@ -124,6 +140,14 @@ void ArrangiaAudioProcessorEditor::reportError (const juce::String& text)
     sendEvent ("arrangia:host-error", juce::var (message));
 }
 
+void ArrangiaAudioProcessorEditor::sendPlugins()
+{
+    if (! browser || ! browser->isShowing()) return;
+    const auto revision = processor.hostedInstruments().getRevision();
+    sendEvent ("arrangia:plugins", processor.hostedInstruments().getStatusForUI());
+    lastPluginRevision = revision;
+}
+
 void ArrangiaAudioProcessorEditor::handleCommand (const juce::var& command)
 {
     if (! command.isObject()) return;
@@ -134,11 +158,44 @@ void ArrangiaAudioProcessorEditor::handleCommand (const juce::var& command)
         {
             pageReady = true;
             sendSession();
+            sendPlugins();
             sendEvent ("arrangia:telemetry", processor.getTelemetryForUI());
             return;
         }
         if (action == "export-file") { exportFile (command["payload"]); return; }
         if (action == "import-session") { importSession(); return; }
+        if (action == "host-plugins-refresh") { sendPlugins(); return; }
+        if (action == "host-plugins-scan")
+        {
+            processor.hostedInstruments().scanDefaultLocations();
+            sendPlugins();
+            return;
+        }
+        if (action.startsWith ("host-plugin-"))
+        {
+            const auto payload = command["payload"];
+            const int slot = musicianIndex (payload);
+            auto& rack = processor.hostedInstruments();
+            if (action == "host-plugin-browse") { browsePlugin (slot); return; }
+            if (action == "host-plugin-load")
+            {
+                const auto id = payload["pluginId"].toString();
+                if (id.isEmpty() || id.length() > 4096) throw std::invalid_argument ("Choose an instrument from the plug-in list.");
+                rack.load (slot, id);
+                processor.activateLocalMusician (slot);
+            }
+            else if (action == "host-plugin-remove") { rack.remove (slot); processor.activateLocalMusician (slot); }
+            else if (action == "host-plugin-editor") rack.showEditor (slot);
+            else if (action == "host-plugin-bypass")
+            {
+                if (! payload["bypassed"].isBool()) throw std::invalid_argument ("Invalid plug-in bypass value.");
+                rack.setBypassed (slot, static_cast<bool> (payload["bypassed"]));
+            }
+            else throw std::invalid_argument ("Unknown hosted instrument command.");
+            sendPlugins();
+            sendSession();
+            return;
+        }
         const auto revision = static_cast<juce::int64> (command.getProperty ("uiRevision", juce::var (0)));
         acknowledgedRevision = std::max (acknowledgedRevision, revision);
         processor.handleUICommand (command);
@@ -154,7 +211,37 @@ void ArrangiaAudioProcessorEditor::timerCallback()
 {
     if (! pageReady || ! browser || ! browser->isShowing()) return;
     if (lastRevision != processor.getStateRevision()) sendSession();
+    if (lastPluginRevision != processor.hostedInstruments().getRevision()) sendPlugins();
     sendEvent ("arrangia:telemetry", processor.getTelemetryForUI());
+}
+
+void ArrangiaAudioProcessorEditor::browsePlugin (int musician)
+{
+    juce::ignoreUnused (musician); // The open UI chooser retains its selected musician.
+    if (fileChooser) { reportError ("Close the current file dialog first."); return; }
+   #if JUCE_MAC
+    const auto location = juce::File ("/Library/Audio/Plug-Ins/VST3");
+    const juce::String filter = "*.vst3;*.component";
+   #else
+    const auto location = juce::File::getSpecialLocation (juce::File::globalApplicationsDirectory).getChildFile ("Common Files/VST3");
+    const juce::String filter = "*.vst3";
+   #endif
+    fileChooser = std::make_unique<juce::FileChooser> ("Add an installed instrument plug-in to the list", location, filter);
+    const juce::Component::SafePointer<ArrangiaAudioProcessorEditor> safe (this);
+    fileChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
+                             | juce::FileBrowserComponent::canSelectDirectories,
+        [safe] (const juce::FileChooser& chooser)
+        {
+            if (safe == nullptr) return;
+            const auto file = chooser.getResult();
+            if (file != juce::File())
+            {
+                try { safe->processor.hostedInstruments().scanFile (file); }
+                catch (const std::exception& error) { safe->reportError (juce::String::fromUTF8 (error.what())); }
+            }
+            safe->sendPlugins();
+            juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->fileChooser.reset(); });
+        });
 }
 
 void ArrangiaAudioProcessorEditor::exportFile (const juce::var& payload)

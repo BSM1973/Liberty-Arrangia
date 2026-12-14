@@ -1251,6 +1251,92 @@ input[type=number].bpm-value::-webkit-inner-spin-button,input[type=number].bpm-v
 }
 
 </style>
+  <style data-source="src/plugins.css">
+/* Native instrument slots use the same copper surface and type hierarchy. */
+.internal-synth-control{border:0;padding:0;margin:0;min-width:0;opacity:.46}
+.internal-synth-control select,.internal-synth-control input{cursor:not-allowed}
+.musician-card{height:278px}
+.musician-plugin-row{display:flex;align-items:center;gap:9px;margin-top:13px;padding-top:10px;border-top:1px solid #44434a;min-width:0}
+.musician-plugin-row .musician-plugin-button{min-height:29px;height:29px;flex-shrink:0;padding:4px 8px;gap:5px;font-size:11px;color:var(--gold);border-color:#70563c}
+.musician-plugin-button .icon{width:14px;height:14px}
+.musician-plugin-summary{display:flex;align-items:center;gap:6px;min-width:0;font-size:10px;line-height:1.35;color:var(--muted)}
+.musician-plugin-summary>span{display:flex;flex-direction:column;min-width:0}
+.musician-plugin-summary strong{font-size:10px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.musician-plugin-summary small{font-size:9px;color:var(--dim)}
+.plugin-status-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:#738379;flex-shrink:0}
+.plugin-state-ready .plugin-status-dot{background:var(--green)}
+.plugin-state-loading .plugin-status-dot{background:var(--amber);box-shadow:0 0 7px #c889534d}
+.plugin-state-missing .plugin-status-dot,.plugin-state-error .plugin-status-dot{background:var(--red)}
+.is-bypassed .plugin-status-dot{background:#828389}
+.band-plugin-summary{margin:0 0 18px;padding:0 0 14px;border-bottom:1px solid #3e424b}
+.band-plugin-summary .musician-plugin-row,.mixer-plugin-summary .musician-plugin-row{margin:0;padding:0;border:0}
+.band-plugin-summary .musician-plugin-summary strong,.mixer-plugin-summary .musician-plugin-summary strong{font-size:12px}
+.band-plugin-summary p{margin:8px 0 0;color:var(--dim);font-size:11px;line-height:1.5}
+.mixer-plugin-summary{margin:23px 0 20px}
+.dialog.plugin-dialog{max-width:920px;max-height:calc(100vh - 48px);max-height:calc(100dvh - 48px);display:flex;flex-direction:column;padding:23px 25px;min-height:0}
+.plugin-dialog-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;flex-shrink:0}
+.plugin-dialog-heading .section-kicker{display:block;font-size:10px;letter-spacing:2px;margin-bottom:8px}
+.plugin-dialog .plugin-dialog-heading h2{margin:0;font-size:24px;line-height:1.3}
+.plugin-dialog .plugin-close{height:32px;min-height:32px;width:32px;padding:6px;flex-shrink:0;color:var(--muted)}
+.plugin-dialog #plugin-dialog-description{margin:8px 0 18px;font-size:12px;flex-shrink:0}
+.plugin-dialog-body{min-height:0;overflow:auto;padding-right:4px}
+.plugin-current{border:1px solid #514939;background:linear-gradient(112deg,#302b24,#22262c);padding:16px;border-radius:8px}
+.plugin-current-heading{display:flex;gap:12px;align-items:center;min-width:0}
+.plugin-slot-icon{display:flex;align-items:center;justify-content:center;flex:0 0 42px;height:46px;color:var(--copper);border:1px solid #685338;border-radius:7px;background:#282723}
+.plugin-slot-icon .icon{width:24px;height:24px}
+.plugin-current-copy{min-width:0;flex:1;display:flex;flex-direction:column;gap:5px}
+.plugin-current-copy .micro-label{font-size:8px;letter-spacing:1.6px;color:#b29d85}
+.plugin-current-copy>strong{font-size:17px;font-weight:500;line-height:1.3;overflow-wrap:anywhere}
+.plugin-current-kind{color:var(--muted);font-size:11px}
+.plugin-state-badge{display:flex;align-items:center;gap:7px;flex-shrink:0;border:1px solid #5b5448;background:#272b29;padding:6px 9px;border-radius:5px;font-size:10px;letter-spacing:.3px;color:var(--gold)}
+.plugin-current-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.plugin-current-actions .button{font-size:11px;min-height:31px;height:31px;padding:5px 11px}
+.plugin-current-actions #plugin-remove{margin-left:auto}
+.plugin-route{display:grid;grid-template-columns:225px minmax(0,1fr);align-items:end;gap:16px;margin-top:15px;padding-top:13px;border-top:1px solid #48433a}
+.plugin-route .field-label{font-size:11px;margin-bottom:6px}
+.plugin-route select{height:35px;min-height:35px;font-size:12px}
+.plugin-dialog .plugin-route p{margin:0 0 3px;font-size:11px;line-height:1.6}
+.plugin-dialog .plugin-message{font-size:12px;line-height:1.6;margin:11px 0 0;color:#c5c1b6;overflow-wrap:anywhere}
+.plugin-dialog .plugin-message.is-error{color:#e7aaa4;border-left:2px solid #a96059;padding-left:10px}
+.plugin-dialog .plugin-unavailable{border:1px solid #66563e;border-radius:7px;background:#302b24;padding:13px 15px;margin-top:15px}
+.plugin-unavailable strong{font-size:12px;color:var(--gold);font-weight:500}
+.plugin-dialog .plugin-unavailable p{margin:4px 0 0;font-size:12px;line-height:1.6}
+.plugin-library{margin-top:22px;min-width:0}
+.plugin-library-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.plugin-library-heading h3{margin:0;font-size:10px;letter-spacing:1.8px;font-weight:700;color:var(--copper)}
+.plugin-library-heading>span{font-size:11px;color:var(--muted);line-height:1.4;text-align:right}
+.plugin-library-tools{display:grid;grid-template-columns:minmax(150px,1fr) 108px auto auto 34px;gap:8px;margin-bottom:11px}
+.plugin-library-tools input[type=search],.plugin-library-tools select{height:35px;min-height:35px;font-size:11px;padding:7px 10px;width:100%}
+.plugin-library-tools .button{height:35px;min-height:35px;font-size:11px;padding:6px 11px;white-space:nowrap}
+.plugin-library-tools .icon-button{width:34px;padding:6px}
+.plugin-library-tools input:disabled,.plugin-library-tools select:disabled{opacity:.45;cursor:not-allowed}
+.plugin-catalog-list{list-style:none;padding:0 4px 0 0;margin:0;min-height:112px;max-height:240px;overflow:auto;border:1px solid #3d424b;border-radius:7px;background:#1a1e23}
+.plugin-catalog-list>li{padding:0;margin:0}
+.plugin-catalog-item{width:100%;display:flex;align-items:center;gap:12px;padding:11px 12px;border:0;border-bottom:1px solid #343841;background:transparent;text-align:left;color:var(--text);min-height:61px}
+.plugin-catalog-list>li:last-child .plugin-catalog-item{border-bottom:0}
+.plugin-catalog-item:hover{background:#2c2d2c}
+.plugin-catalog-item.is-selected{background:#3a3125;box-shadow:inset 3px 0 var(--copper)}
+.plugin-catalog-item:focus-visible{outline-offset:-3px}
+.plugin-catalog-icon{color:#a48b6e;display:flex;flex:0 0 25px;align-items:center;justify-content:center}
+.plugin-catalog-icon .icon{width:18px;height:18px}
+.plugin-catalog-description{display:flex;flex-direction:column;gap:5px;flex:1;min-width:0}
+.plugin-catalog-description strong{font-size:12px;font-weight:500;overflow-wrap:anywhere;line-height:1.3}
+.plugin-catalog-description small{font-size:10px;color:var(--muted);overflow-wrap:anywhere;line-height:1.3}
+.plugin-format-tag{flex-shrink:0;font-size:9px;letter-spacing:.7px;color:var(--gold);border:1px solid #665034;border-radius:4px;padding:4px 7px;background:#302a22}
+.plugin-catalog-list>.plugin-catalog-empty{padding:30px 20px;text-align:center;color:var(--muted);font-size:12px;line-height:1.7}
+.plugin-dialog .plugin-catalog-count{font-size:10px;margin:8px 0 0}
+.plugin-dialog-footer{display:flex;align-items:center;gap:23px;border-top:1px solid #49433a;margin-top:18px;padding-top:15px;flex-shrink:0}
+.plugin-dialog-footer>div{flex:1;min-width:0}
+.plugin-dialog .plugin-selection{margin:0 0 6px;font-size:12px;line-height:1.5;color:var(--text);display:flex;align-items:baseline;gap:9px;flex-wrap:wrap}
+.plugin-selection strong{font-weight:500;color:var(--gold);overflow-wrap:anywhere}
+.plugin-selection span{font-size:10px;color:var(--muted);overflow-wrap:anywhere}
+.plugin-dialog .plugin-session-note{font-size:10px;line-height:1.6;margin:0;color:#a49b8f}
+.plugin-dialog-footer>.button{min-height:41px;padding:8px 16px;font-size:12px;flex-shrink:0}
+@media(max-width:1060px){.musician-card{height:273px}}
+@media(max-width:760px){.musician-card{height:262px}.musician-plugin-row{gap:6px}.musician-plugin-row .musician-plugin-button{font-size:10px;padding:4px 6px;gap:4px}.musician-plugin-summary strong{font-size:9px}.musician-plugin-summary small{font-size:8px}.musician-plugin-summary>.plugin-status-dot{display:none}.dialog.plugin-dialog{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);padding:18px}.dialog-backdrop:has(.plugin-dialog){padding:12px}.plugin-dialog .plugin-dialog-heading h2{font-size:20px}.plugin-dialog #plugin-dialog-description{font-size:11px;margin-bottom:13px}.plugin-current{padding:12px}.plugin-current-copy>strong{font-size:15px}.plugin-slot-icon{flex-basis:33px;height:38px}.plugin-state-badge{font-size:9px;padding:5px 6px}.plugin-current-actions{gap:6px}.plugin-current-actions .button{font-size:10px;padding:5px 8px}.plugin-current-actions #plugin-remove{margin-left:0}.plugin-route{grid-template-columns:1fr;gap:8px;margin-top:12px}.plugin-library-tools{grid-template-columns:minmax(100px,1fr) 96px 34px;gap:7px}.plugin-library-tools #plugin-search{grid-column:1/3}.plugin-library-tools #plugin-refresh{grid-column:3;grid-row:1}.plugin-library-tools #plugin-format{grid-column:1;grid-row:2}.plugin-library-tools #plugin-scan{grid-column:2;grid-row:2}.plugin-library-tools #plugin-browse{grid-column:3;grid-row:2;grid-column:3;width:34px;padding:6px 0;font-size:0}.plugin-library-tools #plugin-browse::after{content:'…';font-size:18px}.plugin-catalog-list{max-height:200px}.plugin-dialog-footer{align-items:stretch;gap:10px;margin-top:13px;padding-top:12px;flex-direction:column}.plugin-dialog-footer>.button{min-height:37px}.plugin-dialog .plugin-session-note{font-size:9px}.plugin-library-heading{align-items:flex-start}.plugin-library-heading>span{font-size:10px}}
+
+</style>
+
 
 
 
@@ -2292,8 +2378,10 @@ input[type=number].bpm-value::-webkit-inner-spin-button,input[type=number].bpm-v
     }
     const timing = A.scoreTiming(state);
     const beatsPerSecond = timing.bpm / 60;
+    const [numerator, denominator] = state.meter.split('/').map(Number);
     return {
       version: 1,
+      timeSignature: { numerator, denominator },
       beatsPerBar: timing.barDuration * beatsPerSecond,
       bars: state.bars.map((bar, index) => ({
         musicians: masks[index],
@@ -3221,7 +3309,8 @@ input[type=number].bpm-value::-webkit-inner-spin-button,input[type=number].bpm-v
     play:'<path d="m8 4 12 8-12 8Z"/>',
     stop:'<path d="M5 5h14v14H5Z"/>',
     download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',
-    upload:'<path d="M12 16V4m-5 5 5-5 5 5M4 16v5h16v-5"/>'
+    upload:'<path d="M12 16V4m-5 5 5-5 5 5M4 16v5h16v-5"/>',
+    plugin:'<path d="M8 3v5m8-5v5M6 8h12v5a6 6 0 0 1-12 0V8Zm6 11v3"/>'
   };
   A.icon = (name, className = '') => '<svg class="icon '+e(className)+'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(paths[name] || paths.chevronDown)+'</svg>';
   A.button = (label, options = {}) => {
@@ -3260,16 +3349,210 @@ input[type=number].bpm-value::-webkit-inner-spin-button,input[type=number].bpm-v
 })(globalThis.Arrangia = globalThis.Arrangia || {});
 
 </script>
+<script data-source="src/plugins.js">
+/* Native instrument hosting is separate from the portable arrangement state.
+ * Only the native rack can report that an instrument has actually loaded. */
+(function (global) {
+  'use strict';
+  const A = global.Arrangia = global.Arrangia || {};
+  const musicians = ['drums', 'bass', 'piano', 'guitar', 'organ', 'lead'];
+  const statuses = new Set(['empty', 'loading', 'ready', 'missing', 'error']);
+  const commands = new Set(['host-plugins-refresh', 'host-plugins-scan', 'host-plugin-browse',
+    'host-plugin-load', 'host-plugin-editor', 'host-plugin-remove', 'host-plugin-bypass']);
+  const text = (value, limit = 512) => typeof value === 'string' ? value.slice(0, limit) : '';
+  const copy = value => JSON.parse(JSON.stringify(value));
+  const emptySlot = () => ({ status: 'empty', name: '', format: '', error: '', hasEditor: false, bypassed: false });
+  const initial = () => ({ received: false, supported: false, formats: [], scanning: false, catalog: [],
+    error: '', slots: Object.fromEntries(musicians.map(id => [id, emptySlot()])) });
+
+  A.PLUGIN_SOURCES = [
+    { value: 'internal', label: 'Local instrument' },
+    { value: 'external', label: 'MIDI to DAW' },
+    { value: 'both', label: 'Local + MIDI to DAW' }
+  ];
+
+  A.createPluginHostController = function createPluginHostController(options = {}) {
+    let state = initial();
+    const listeners = new Set();
+    const available = options.available || (() => typeof A.nativeHost?.send === 'function');
+    const send = options.send || ((action, payload) => A.nativeHost.send(action, payload));
+    function update(value) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+      const next = initial();
+      next.received = true;
+      next.supported = value.supported === true;
+      next.formats = Array.isArray(value.formats) ? [...new Set(value.formats.filter(format =>
+        format === 'VST3' || format === 'AudioUnit'))] : [];
+      next.scanning = next.supported && value.scanning === true;
+      next.error = text(value.error, 2048);
+      if (next.supported) {
+        const seen = new Set();
+        next.catalog = (Array.isArray(value.catalog) ? value.catalog : []).filter(item => {
+          if (!item || typeof item !== 'object' || !text(item.id, 4096) || !text(item.name) ||
+              !next.formats.includes(item.format) || seen.has(item.id)) return false;
+          seen.add(item.id); return true;
+        }).map(item => ({ id: text(item.id, 4096), name: text(item.name),
+          manufacturer: text(item.manufacturer), format: item.format }));
+        for (const id of musicians) {
+          const slot = value.slots?.[id];
+          if (!slot || typeof slot !== 'object') continue;
+          next.slots[id] = {
+            status: statuses.has(slot.status) ? slot.status : 'error',
+            name: text(slot.name), format: text(slot.format, 32), error: text(slot.error, 2048),
+            hasEditor: slot.hasEditor === true, bypassed: slot.bypassed === true
+          };
+          if (!statuses.has(slot.status)) next.slots[id].error = 'The native instrument returned an unknown status.';
+        }
+      }
+      // Rack polling may repeat the same snapshot. Preserve focus and slider
+      // gestures instead of rebuilding the DOM for identical native data.
+      if (JSON.stringify(next) === JSON.stringify(state)) return false;
+      state = next;
+      listeners.forEach(listener => listener(copy(state)));
+      return true;
+    }
+    function request(action, payload = {}) {
+      const fail = message => ({ sent: false, message });
+      if (!commands.has(action)) return fail('Unknown plug-in command.');
+      if (!available()) return fail('VST3 and Audio Unit instruments require the native ARRANGIA app or plug-in.');
+      if (action !== 'host-plugins-refresh' && !state.supported) {
+        return fail(state.received ? 'Instrument hosting is unavailable in this native build.' : 'Waiting for the native instrument host.');
+      }
+      let clean = null;
+      if (action.startsWith('host-plugin-')) {
+        const id = payload?.musician;
+        if (!musicians.includes(id)) return fail('Choose one of the six musicians.');
+        clean = { musician: id };
+        const slot = state.slots[id];
+        if (action === 'host-plugin-load') {
+          if (!state.catalog.some(item => item.id === payload.pluginId)) return fail('Choose an instrument from the installed plug-in list.');
+          if (slot.status === 'loading') return fail('This instrument is still loading.');
+          clean.pluginId = payload.pluginId;
+        }
+        if (action === 'host-plugin-editor' && (slot.status !== 'ready' || !slot.hasEditor)) {
+          return fail('This instrument does not have an available editor.');
+        }
+        if (action === 'host-plugin-remove' && slot.status === 'empty') return fail('This musician already uses the internal instrument.');
+        if (action === 'host-plugin-bypass') {
+          if (slot.status !== 'ready') return fail('Load an instrument before changing bypass.');
+          if (typeof payload.bypassed !== 'boolean') return fail('Invalid bypass value.');
+          clean.bypassed = payload.bypassed;
+        }
+      }
+      if (action === 'host-plugins-scan' && state.scanning) return fail('A plug-in scan is already running.');
+      try {
+        if (send(action, clean) === false) return fail('The native host is not ready yet.');
+        return { sent: true };
+      } catch (error) { return fail(error?.message || 'The native plug-in command could not be sent.'); }
+    }
+    return {
+      getState: () => copy(state),
+      getSlot: id => copy(state.slots[id] || emptySlot()),
+      isAvailable: () => !!available(), update, request,
+      subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); }
+    };
+  };
+
+  A.plugins = A.createPluginHostController();
+  A.pluginFormatLabel = format => format === 'AudioUnit' ? 'AU' : format;
+  A.pluginStatusLabel = slot => ({ empty: 'Internal', loading: 'Loading', ready: slot.bypassed ? 'Bypassed' : 'Ready',
+    missing: 'Missing', error: 'Error' })[slot.status] || 'Unavailable';
+  A.pluginOccupied = id => A.plugins.getSlot(id).status !== 'empty';
+  A.internalSynthControl = (id, html) => A.pluginOccupied(id)
+    ? '<fieldset class="internal-synth-control" disabled title="Internal synth only. Remove the hosted plug-in to use these controls.">' + html + '</fieldset>'
+    : html;
+
+  A.renderPluginStrip = function renderPluginStrip(id) {
+    const e = A.escape, slot = A.plugins.getSlot(id);
+    const musician = A.MUSICIANS.find(item => item.id === id);
+    const label = slot.status === 'empty' ? 'Internal instrument' : slot.name || 'Hosted instrument';
+    const status = A.pluginStatusLabel(slot);
+    return '<div class="musician-plugin-row" data-plugin-slot="' + e(id) + '">' +
+      A.button(A.icon('plugin') + '<span>Plugin…</span>', { action: 'plugin-dialog', value: id,
+        raw: true, className: 'musician-plugin-button', attrs: 'aria-label="Choose plug-in for ' + e(musician?.name || id) + '"' }) +
+      '<span class="musician-plugin-summary plugin-state-' + e(slot.status) + (slot.bypassed ? ' is-bypassed' : '') +
+      '" title="' + e(label + ' · ' + status) + '"><i class="plugin-status-dot" aria-hidden="true"></i>' +
+      '<span><strong>' + e(label) + '</strong><small>' + e(status + (slot.format ? ' · ' + A.pluginFormatLabel(slot.format) : '')) + '</small></span></span></div>';
+  };
+
+  A.renderPluginDialog = function renderPluginDialog(session, view) {
+    const e = A.escape, button = A.button;
+    const state = A.plugins.getState(), id = view.musician;
+    const musician = A.MUSICIANS.find(item => item.id === id) || A.MUSICIANS[0];
+    const slot = state.slots[musician.id], part = session.musicians[musician.id];
+    const supported = state.supported && A.plugins.isAvailable();
+    const busy = slot.status === 'loading', occupied = slot.status !== 'empty';
+    const selected = state.catalog.find(item => item.id === view.selectedId);
+    const query = String(view.query || '').trim().toLowerCase();
+    const filtered = state.catalog.filter(item => (!query || (item.name + ' ' + item.manufacturer + ' ' + A.pluginFormatLabel(item.format)).toLowerCase().includes(query)) &&
+      (!view.format || view.format === 'all' || item.format === view.format));
+    const visible = filtered.slice(0, 250);
+    const status = A.pluginStatusLabel(slot);
+    const availableMessage = !A.plugins.isAvailable()
+      ? 'Open the native ARRANGIA app or plug-in to use installed VST3 and Audio Unit instruments. This browser cannot scan, load or open native plug-ins.'
+      : !state.received ? 'Waiting for the native instrument host. Refresh to request its current status.'
+        : 'Instrument hosting is unavailable in this native build.';
+    const disabled = enabled => enabled ? '' : 'disabled';
+    const catalog = visible.map(item => '<li><button type="button" class="plugin-catalog-item' +
+      (item.id === view.selectedId ? ' is-selected' : '') + '" data-action="plugin-select" data-value="' + e(item.id) +
+      '" aria-pressed="' + (item.id === view.selectedId) + '"><span class="plugin-catalog-icon">' + A.icon('plugin') +
+      '</span><span class="plugin-catalog-description"><strong>' + e(item.name) + '</strong><small>' +
+      e(item.manufacturer || 'Manufacturer not reported') + '</small></span><span class="plugin-format-tag">' +
+      e(A.pluginFormatLabel(item.format)) + '</span></button></li>').join('');
+    const slotName = occupied ? slot.name || 'Hosted instrument' : part.tone;
+    return '<div class="dialog-backdrop"><section class="dialog plugin-dialog" role="dialog" aria-modal="true" aria-labelledby="plugin-dialog-title" aria-describedby="plugin-dialog-description">' +
+      '<header class="plugin-dialog-heading"><div><span class="section-kicker">04 / INSTRUMENT HOST</span><h2 id="plugin-dialog-title">' +
+      e(musician.name) + ' · Plug-in instrument</h2></div>' + button(A.icon('close'), { action: 'close-dialog', raw: true,
+        className: 'icon-button plugin-close', attrs: 'id="plugin-close" aria-label="Close plug-in chooser"' }) + '</header>' +
+      '<p id="plugin-dialog-description">Your musician’s part, played by your instrument. One plug-in per musician.</p>' +
+      '<div class="plugin-dialog-body"><section class="plugin-current plugin-state-' + e(slot.status) + (slot.bypassed ? ' is-bypassed' : '') + '" aria-label="Current instrument">' +
+      '<div class="plugin-current-heading"><span class="plugin-slot-icon">' + A.icon('plugin') + '</span><div class="plugin-current-copy"><span class="micro-label">CURRENT INSTRUMENT</span>' +
+      '<strong>' + e(slotName) + '</strong><span class="plugin-current-kind">' + e(occupied ? A.pluginFormatLabel(slot.format) || 'Native plug-in' : 'ARRANGIA internal synth') + '</span></div>' +
+      '<span class="plugin-state-badge" role="status"><i class="plugin-status-dot" aria-hidden="true"></i>' + e(status) + '</span></div>' +
+      (slot.error ? '<p class="plugin-message is-error" role="alert">' + e(slot.error) + '</p>' : '') +
+      (slot.status === 'missing' ? '<p class="plugin-message">The saved instrument is not available on this computer. Install it and scan again, choose a replacement, or return to the internal instrument.</p>' : '') +
+      (slot.bypassed && slot.status === 'ready' ? '<p class="plugin-message">The hosted instrument is silent while bypassed. MIDI sent to the DAW remains independent.</p>' : '') +
+      '<div class="plugin-current-actions">' + button('Open editor', { action: 'plugin-editor', value: id,
+        attrs: 'id="plugin-editor" ' + disabled(supported && slot.status === 'ready' && slot.hasEditor) }) +
+      button(slot.bypassed ? 'Enable plug-in' : 'Bypass plug-in', { action: 'plugin-bypass', value: id,
+        attrs: 'id="plugin-bypass" aria-pressed="' + slot.bypassed + '" ' + disabled(supported && slot.status === 'ready') }) +
+      button('Use internal instrument', { action: 'plugin-remove', value: id,
+        attrs: 'id="plugin-remove" ' + disabled(supported && occupied) }) + '</div>' +
+      '<div class="plugin-route">' + A.select('musicians.' + id + '.source', A.PLUGIN_SOURCES, part.source,
+        { label: 'Output route', attrs: 'data-plugin-route="' + e(id) + '"' }) +
+      '<p>' + (part.source === 'external' ? 'MIDI goes to the DAW. The local instrument is silent and stays loaded.' :
+        part.source === 'both' ? 'The local instrument plays and MIDI is also sent to the DAW.' : 'The internal synth or loaded plug-in plays this musician.') + '</p></div></section>' +
+      (!supported ? '<div class="plugin-message plugin-unavailable" role="status"><strong>Native hosting required</strong><p>' + e(availableMessage) + '</p></div>' : '') +
+      (state.error ? '<p class="plugin-message is-error" role="alert">' + e(state.error) + '</p>' : '') +
+      '<section class="plugin-library" aria-label="Installed plug-in instruments"><div class="plugin-library-heading"><h3>INSTALLED INSTRUMENTS</h3>' +
+      '<span role="status">' + (state.scanning ? 'Scanning installed plug-ins…' : supported ? state.catalog.length + ' instruments' : 'Native catalog unavailable') + '</span></div>' +
+      '<div class="plugin-library-tools"><input type="search" id="plugin-search" placeholder="Search name or manufacturer…" aria-label="Search installed instruments" value="' + e(view.query || '') + '" ' + disabled(supported) + '>' +
+      '<select id="plugin-format" aria-label="Plug-in format" ' + disabled(supported) + '><option value="all">All formats</option>' + state.formats.map(format =>
+        '<option value="' + e(format) + '"' + (view.format === format ? ' selected' : '') + '>' + e(A.pluginFormatLabel(format)) + '</option>').join('') + '</select>' +
+      button('Scan installed', { action: 'plugin-scan', attrs: 'id="plugin-scan" ' + disabled(supported && !state.scanning) }) +
+      button('Browse…', { action: 'plugin-browse', value: id, attrs: 'id="plugin-browse" ' + disabled(supported && !busy && !state.scanning) }) +
+      button(A.icon('refresh'), { action: 'plugin-refresh', raw: true, className: 'icon-button',
+        attrs: 'id="plugin-refresh" aria-label="Refresh native plug-in status" ' + disabled(A.plugins.isAvailable()) }) + '</div>' +
+      '<ul class="plugin-catalog-list" aria-label="Installed instruments" aria-busy="' + state.scanning + '">' +
+      (catalog || '<li class="plugin-catalog-empty">' + (state.scanning ? 'Scanning… Instruments appear here when the native scan completes.' :
+        !supported ? 'The installed instrument list is available in native ARRANGIA.' : state.catalog.length ? 'No matching instruments. Try another name or format.' :
+          'No instruments in the catalog yet. Scan installed plug-ins or browse to a VST3 instrument.') + '</li>') + '</ul>' +
+      (filtered.length > visible.length ? '<p class="plugin-catalog-count">Showing the first 250 matches. Refine the search to find another instrument.</p>' : '') +
+      '</section></div><footer class="plugin-dialog-footer"><div><p class="plugin-selection">' +
+      (selected ? '<strong>' + e(selected.name) + '</strong><span>' + e(selected.manufacturer + ' · ' + A.pluginFormatLabel(selected.format)) + '</span>' : '<span>Select an installed instrument to load it.</span>') + '</p>' +
+      '<p class="plugin-session-note">Loading selects Local instrument. Plug-in states are saved in the native host project, not in arrangement snapshots or JSON exports.</p></div>' +
+      button(busy ? 'Loading…' : occupied ? 'Replace instrument' : 'Load instrument', { action: 'plugin-load', value: id,
+        className: 'primary', attrs: 'id="plugin-load" ' + disabled(supported && !!selected && !busy && !state.scanning) }) + '</footer></section></div>';
+  };
+})(globalThis);
+
+</script>
 <script data-source="src/panels.js">
 (function (global) {
   'use strict';
 
   const A = global.Arrangia = global.Arrangia || {};
-  const sources = [
-    { value: 'internal', label: 'Internal' },
-    { value: 'external', label: 'External MIDI' },
-    { value: 'both', label: 'Both' }
-  ];
+  const sources = A.PLUGIN_SOURCES;
   const patterns = ['Core', 'Sparse', 'Syncopated', 'Arpeggio', 'Walking', 'Broken chords'];
   const registers = ['Natural', 'Low', 'High', 'Wide'];
 
@@ -3320,13 +3603,13 @@ input[type=number].bpm-value::-webkit-inner-spin-button,input[type=number].bpm-v
     }).join('');
 
     const controls = [
-      bandField(A.select(p + 'tone', current.definition.tones, m.tone, { label: 'Instrument tone' })),
+      bandField(A.internalSynthControl(current.id, A.select(p + 'tone', current.definition.tones, m.tone, { label: 'Internal instrument tone' }))),
       bandField(A.select(p + 'pattern', patterns, m.pattern, { label: 'Rhythmic pattern' })),
       bandField(A.number(p + 'variation', m.variation, { label: 'Variation', min: 0, max: 127 })),
       bandField(A.select(p + 'register', registers, m.register, { label: 'Register' })),
 
-      bandField(A.select(p + 'source', sources, m.source, { label: 'Instrument source' })),
-      bandField(A.number(p + 'midiChannel', m.midiChannel, { label: 'MIDI channel', min: 1, max: 16 })),
+      bandField(A.select(p + 'source', sources, m.source, { label: 'Output route' })),
+      bandField(A.number(p + 'midiChannel', m.midiChannel, { label: 'DAW MIDI channel', min: 1, max: 16 })),
       bandField(A.number(p + 'octave', m.octave, { label: 'MIDI output octave', min: -3, max: 3 })),
       bandField(A.range(p + 'velocity', 'MIDI velocity', m.velocity, { max: 2 })),
 
@@ -3336,13 +3619,13 @@ input[type=number].bpm-value::-webkit-inner-spin-button,input[type=number].bpm-v
       bandField(A.number(p + 'maxNote', m.maxNote, { label: 'Highest MIDI note', min: 0, max: 127 })),
       bandField(A.range(p + 'noteDensity', 'Note density', m.noteDensity)),
 
-      bandField(A.range(p + 'toneAmount', 'Tone', m.toneAmount)),
+      bandField(A.internalSynthControl(current.id, A.range(p + 'toneAmount', 'Tone', m.toneAmount))),
       bandField(A.range(p + 'reverb', 'Reverb send', m.reverb)),
       bandField(A.range(p + 'delay', 'Delay send', m.delay)),
-      bandField(A.range(p + 'decay', 'Decay', m.decay, { min: 0.05, max: 4, skew: 0.235, format: 'decay' })),
+      bandField(A.internalSynthControl(current.id, A.range(p + 'decay', 'Decay', m.decay, { min: 0.05, max: 4, skew: 0.235, format: 'decay' }))),
 
-      bandField(A.range(p + 'attack', 'Attack', m.attack, { min: 0.001, max: 2, step: 0.001, format: 'seconds' })),
-      bandField(A.range(p + 'release', 'Release', m.release, { min: 0.02, max: 4, format: 'seconds' })),
+      bandField(A.internalSynthControl(current.id, A.range(p + 'attack', 'Attack', m.attack, { min: 0.001, max: 2, step: 0.001, format: 'seconds' }))),
+      bandField(A.internalSynthControl(current.id, A.range(p + 'release', 'Release', m.release, { min: 0.02, max: 4, format: 'seconds' }))),
       bandField(A.range(p + 'level', 'Level', m.level, { format: 'level' })),
       bandField(A.range(p + 'pan', 'Pan', m.pan, { min: -1, max: 1, format: 'pan' }))
     ].join('');
@@ -3353,14 +3636,16 @@ input[type=number].bpm-value::-webkit-inner-spin-button,input[type=number].bpm-v
           action: 'regenerate', value: current.id, className: 'primary band-regenerate', raw: true
         })) +
       '<div class="band-musician-tabs" role="group" aria-label="Selected musician">' + tabs + '</div>' +
-      '<div class="band-editor-scroll" data-scroll="band-editor" tabindex="0" aria-label="Instrument sound and MIDI controls"><div class="band-controls-grid">' + controls + '</div></div>' +
+      '<div class="band-editor-scroll" data-scroll="band-editor" tabindex="0" aria-label="Instrument sound and MIDI controls"><div class="band-plugin-summary">' +
+      A.renderPluginStrip(current.id) + (A.pluginOccupied(current.id) ? '<p>Open the plug-in editor to shape its sound. Dimmed controls belong to the internal synth.</p>' : '') +
+      '</div><div class="band-controls-grid">' + controls + '</div></div>' +
       '<div class="band-pattern-overview"><h3>PATTERN AT A GLANCE / FIRST 16 STEPS</h3>' +
         '<div class="band-pattern-row"><span class="band-pattern-label">' + A.escape(current.definition.name) + '</span>' +
         '<div class="band-pattern-steps" aria-label="First sixteen generated steps">' +
           Array.from({ length: 16 }, function (_, index) {
             return '<span class="band-pattern-step' + (Number(values[index]) > 0 ? ' is-active' : '') + '" title="Step ' + (index + 1) + ': ' + (Number(values[index]) || 0) + '"></span>';
           }).join('') + '</div></div></div>' +
-      '<footer class="band-panel-footer"><p>' + dot(true) + '<span>Synthesized instruments. External MIDI routing choices are saved with the session; native output requires a connected plugin host. Output octave and velocity affect MIDI only; Register remains separate. Generate applies pattern choices.</span></p>' +
+      '<footer class="band-panel-footer"><p>' + dot(true) + '<span>Local = internal synth or hosted plug-in. MIDI = DAW output. Octave, velocity and note range affect plug-in and outgoing MIDI. Register shapes the part. Generate applies pattern choices.</span></p>' +
         A.button('<span>Edit steps</span>' + A.icon('arrowRight'), { action: 'tab', value: 'performance', className: 'band-edit-steps', raw: true }) + '</footer></section>';
   };
 
@@ -3417,14 +3702,15 @@ input[type=number].bpm-value::-webkit-inner-spin-button,input[type=number].bpm-v
       mixerControl(A.range('effects.chorus', 'Chorus', state.effects.chorus, { max: 0.4 }))
     ].join('');
     const musician = [
-      mixerControl(A.select(p + 'tone', current.definition.tones, m.tone, { label: current.definition.name }), 'mixer-selected-field'),
-      mixerControl(A.select(p + 'source', sources, m.source, { label: 'Instrument source' }), 'mixer-selected-field'),
-      mixerControl(A.number(p + 'midiChannel', m.midiChannel, { label: 'MIDI channel', min: 1, max: 16 }), 'mixer-selected-field'),
+      '<div class="mixer-plugin-summary">' + A.renderPluginStrip(current.id) + '</div>',
+      mixerControl(A.internalSynthControl(current.id, A.select(p + 'tone', current.definition.tones, m.tone, { label: current.definition.name + ' · internal tone' })), 'mixer-selected-field'),
+      mixerControl(A.select(p + 'source', sources, m.source, { label: 'Output route' }), 'mixer-selected-field'),
+      mixerControl(A.number(p + 'midiChannel', m.midiChannel, { label: 'DAW MIDI channel', min: 1, max: 16 }), 'mixer-selected-field'),
       mixerControl(A.number(p + 'octave', m.octave, { label: 'MIDI output octave', min: -3, max: 3 }), 'mixer-selected-field'),
       mixerControl(A.range(p + 'velocity', 'MIDI velocity', m.velocity, { max: 2 })),
       mixerControl(A.range(p + 'level', 'Level', m.level, { format: 'level' })),
       mixerControl(A.range(p + 'pan', 'Pan', m.pan, { min: -1, max: 1, format: 'pan' })),
-      mixerControl(A.range(p + 'toneAmount', 'Tone', m.toneAmount)),
+      mixerControl(A.internalSynthControl(current.id, A.range(p + 'toneAmount', 'Tone', m.toneAmount))),
       mixerControl(A.range(p + 'reverb', 'Reverb send', m.reverb)),
       mixerControl(A.range(p + 'delay', 'Delay send', m.delay))
     ].join('');
@@ -3444,7 +3730,7 @@ input[type=number].bpm-value::-webkit-inner-spin-button,input[type=number].bpm-v
       const path = 'musicians.' + definition.id + '.';
       return '<div class="settings-routing-row"><span class="settings-routing-name">' + A.escape(definition.name) + '</span>' +
         A.select(path + 'source', sources, musician.source, { label: definition.name + ' source' }) +
-        A.number(path + 'midiChannel', musician.midiChannel, { label: 'Channel', min: 1, max: 16 }) + '</div>';
+        A.number(path + 'midiChannel', musician.midiChannel, { label: 'DAW channel', min: 1, max: 16 }) + '</div>';
     }).join('');
 
     return '<section class="panel main-panel settings-panel" aria-label="Musical engine settings">' +
@@ -3456,17 +3742,17 @@ input[type=number].bpm-value::-webkit-inner-spin-button,input[type=number].bpm-v
         '<div class="settings-toggles">' +
           stateButton('Smooth voice leading', 'voiceLeading', state.voiceLeading) +
           stateButton('Band enabled', 'bandEnabled', state.bandEnabled) +
-          stateButton('Also send internal parts', 'sendInternal', state.sendInternal) +
+          stateButton('Also send local parts', 'sendInternal', state.sendInternal) +
         '</div></section>' +
         '<div class="settings-playback-scroll" data-scroll="settings-playback" tabindex="0" aria-label="Playback and musician routing">' +
           '<section class="settings-playback"><h3 class="panel-section-title">PLAYBACK &amp; STATE</h3>' +
             '<p class="settings-headline">Real instruments. Real musical parts.</p>' +
-            '<p class="settings-playback-copy">Press Play in the header to hear the synthesized ensemble. Set the preview tempo beside the master, or next to Play in a smaller window. A connected plugin uses its DAW transport. The Band switch silences accompaniment without moving the playhead.</p></section>' +
+            '<p class="settings-playback-copy">Press Play in the standalone app or browser preview; ARRANGIA in a DAW follows its transport. The Band switch silences accompaniment without moving the playhead. Each musician can use an internal synth or one hosted instrument in the native app.</p></section>' +
           '<section class="settings-midi"><h3 class="panel-section-title">EXTERNAL MIDI / MUSICIAN ROUTING</h3>' +
             '<div class="settings-routing">' + routing + '</div>' +
-            '<p class="settings-routing-note">Routing choices are stored in this session. Native MIDI output and host transport require the plugin integration; this browser preview does not load external VST3 or AU instruments.</p></section>' +
+            '<p class="settings-routing-note">Local instrument uses the internal synth or the plug-in chosen with Plugin… on that musician’s strip. MIDI to DAW keeps the local instrument silent; Local + MIDI uses both paths. DAW MIDI channel affects external output; a hosted instrument receives its own part on channel 1. This browser preview cannot load VST3 or AU instruments.</p></section>' +
           '<section class="settings-session"><h3 class="panel-section-title">SESSION STATE</h3>' +
-            '<p>Save your settings as JSON, or export the arrangement as a MIDI file with one track per musician.</p>' +
+            '<p>Export arrangement and mixer settings as JSON, or export a MIDI file with one track per musician. Hosted plug-in states belong to the native host project and are not included in JSON exports or arrangement snapshots.</p>' +
             '<div class="settings-session-actions">' +
               A.button('Export session', { action: 'export-state' }) +
               A.button('Import session', { action: 'import-state' }) +
@@ -3489,6 +3775,8 @@ input[type=number].bpm-value::-webkit-inner-spin-button,input[type=number].bpm-v
   const store=A.createStore(globalThis.__JUCE__?.backend?{storage:false}:{}); A.store=store;
   const ui={sidebarQuery:'',sidebarGenre:'all',sidebarTempo:'all',sidebarFavorites:false,styleQuery:'',styleGenre:'all',styleTempo:'all',styleMood:'all',styleFavorites:false,presetQuery:'',presetGroup:'All sessions',presetFavorites:false,repeatLength:2,chordDraft:null,toastTimer:null};
   let suppressRender=false, lastFocus=null, dialogKind=null;
+  let pluginView=null;
+  let lastPluginError='';
   let previewStarting=false, previewRequest=0, playbackMarker=null;
   let lastTelemetry={left:0,right:0,playing:false,clip:false,activity:{},barIndex:0,step:0};
   const read=(object,path)=>path.split('.').reduce((value,key)=>value==null?undefined:value[key],object);
@@ -3518,7 +3806,7 @@ input[type=number].bpm-value::-webkit-inner-spin-button,input[type=number].bpm-v
       play.classList.toggle('active',!!status.playing);
       play.setAttribute('aria-pressed',String(!!status.playing));
       play.setAttribute('aria-label',daw?'Playback follows the connected DAW':status.playing?'Stop audio preview':'Start audio preview');
-      play.title=daw?'Use the connected DAW transport.':'Play the arrangement with the built-in synthesized instruments';
+      play.title=daw?'Use the connected DAW transport.':'Play the arrangement with the selected local instruments';
       play.innerHTML=A.icon(status.playing?'stop':'play')+'<span>'+(daw?'DAW':previewStarting?'Starting':status.playing?'Playing':'Play')+'</span>';
     }
     const stop=root.querySelector('[data-action="preview-stop"]');
@@ -3603,9 +3891,10 @@ input[type=number].bpm-value::-webkit-inner-spin-button,input[type=number].bpm-v
     const groups=['All sessions',...A.PRESET_GROUPS.filter(g=>g!=='All sessions')]; if(!groups.includes('My snapshots'))groups.push('My snapshots');
     return '<section class="panel main-panel presets-panel"><div class="panel-heading"><div class="heading-copy"><h2>06 / PRESETS / MUSICAL SESSIONS</h2><p>100 factory arrangements plus your own snapshots.</p></div>'+button('Save as…',{action:'save-session',className:'primary'})+'</div><div class="presets-body"><aside class="preset-categories" data-scroll="preset-categories">'+groups.map(group=>'<button type="button" class="preset-category '+(ui.presetGroup===group?'active':'')+'" data-action="preset-group" data-value="'+e(group)+'" aria-pressed="'+(ui.presetGroup===group)+'">'+e(group)+'</button>').join('')+'</aside><div class="preset-browser"><div class="preset-search-row"><input type="search" data-ui="presetQuery" placeholder="Find your next session…" aria-label="Search sessions" value="'+e(ui.presetQuery)+'">'+star('filter-favorite-presets','',ui.presetFavorites,'Show favorite sessions')+'</div><div class="preset-list" data-scroll="preset-list">'+(filteredPresets(s).map(p=>'<button type="button" class="preset-item '+(s.previewPresetId===p.id?'selected':'')+'" data-action="preview-preset" data-value="'+e(p.id)+'" aria-pressed="'+(s.previewPresetId===p.id)+'"><strong>'+e(p.name)+'</strong><small>'+e(presetCategory(p))+'</small></button>').join('')||'<p class="empty-state">No matching sessions.</p>')+'</div></div><aside class="preset-notes"><h3>SESSION NOTES</h3><h4 class="preset-notes-title">'+e(preset.name)+'</h4><p class="preset-notes-description">'+e(preset.description||'Your saved arrangement, musician settings and mixer balance.')+'</p><p class="preset-notes-style">'+e(style.name)+'</p>'+button('Load session',{action:'load-preset',value:preset.id,className:'primary'})+button((favorite(s.favoritePresets,preset.id)?'★':'☆')+' Favorite',{action:'favorite-preset',value:preset.id,attrs:'aria-pressed="'+favorite(s.favoritePresets,preset.id)+'"'})+'<div class="preset-navigation">'+button('‹ Previous',{action:'preset-prev'})+button('Next ›',{action:'preset-next'})+button('Random',{action:'preset-random'})+button('Reset',{action:'reset-session'})+'</div></aside></div></section>';
   }
-  function renderBandStrips(s){return '<section class="virtual-band" aria-label="Virtual band mixer"><div class="band-row-heading"><div class="band-row-heading-left"><h2>04 / VIRTUAL BAND</h2><p>HD synthesis · independent musicians</p></div><span class="ensemble-count">ENSEMBLE / 06</span></div><div class="musician-grid">'+A.MUSICIANS.map(m=>{
-    const part=s.musicians[m.id],prefix='musicians.'+m.id+'.'; const source=part.source==='external'?'MIDI':part.source==='both'?'BOTH':'INT';
-    return '<article class="musician-card '+(s.selectedMusician===m.id?'selected':'')+'" data-musician="'+e(m.id)+'"><div class="musician-head"><button type="button" class="musician-select" data-action="select-musician" data-value="'+e(m.id)+'" aria-label="Select '+e(m.name)+'" aria-pressed="'+(s.selectedMusician===m.id)+'"><span class="musician-index">'+e(m.number)+'</span><span class="musician-role">'+e(m.role)+'</span></button><i class="led" data-musician-led="'+e(m.id)+'"></i><button type="button" class="source-badge '+(part.source!=='internal'?'external':'')+'" data-action="edit-musician" data-value="'+e(m.id)+'" title="Instrument source: '+e(part.source)+'">'+source+'<i></i></button></div>'+select(prefix+'tone',m.tones,part.tone,{className:'musician-tone',attrs:'aria-label="'+e(m.name)+' instrument tone"'})+'<div class="musician-buttons">'+button('M',{action:'toggle',value:prefix+'mute',className:part.mute?'active':'',attrs:'aria-label="Mute '+e(m.name)+'" aria-pressed="'+part.mute+'"'})+button('S',{action:'toggle',value:prefix+'solo',className:part.solo?'active':'',attrs:'aria-label="Solo '+e(m.name)+'" aria-pressed="'+part.solo+'"'})+button('FREEZE',{action:'toggle',value:prefix+'freeze',className:'freeze-button '+(part.freeze?'active':''),attrs:'aria-label="Freeze '+e(m.name)+'" aria-pressed="'+part.freeze+'"'})+button(A.icon('refresh'),{action:'regenerate',value:m.id,className:'regenerate-icon',raw:true,attrs:'aria-label="Regenerate '+e(m.name)+'"'})+'</div>'+range(prefix+'level','Level',part.level,{format:'level'})+range(prefix+'pan','Pan',part.pan,{min:-1,max:1,format:'pan'})+'</article>';
+  function renderBandStrips(s){return '<section class="virtual-band" aria-label="Virtual band mixer"><div class="band-row-heading"><div class="band-row-heading-left"><h2>04 / VIRTUAL BAND</h2><p>Internal synths · native plug-in instruments</p></div><span class="ensemble-count">ENSEMBLE / 06</span></div><div class="musician-grid">'+A.MUSICIANS.map(m=>{
+    const part=s.musicians[m.id],prefix='musicians.'+m.id+'.'; const source=part.source==='external'?'MIDI':part.source==='both'?'BOTH':A.pluginOccupied(m.id)?'PLUG':'INT';
+    const sourceLabel=A.PLUGIN_SOURCES.find(item=>item.value===part.source)?.label||part.source;
+    return '<article class="musician-card '+(s.selectedMusician===m.id?'selected':'')+'" data-musician="'+e(m.id)+'"><div class="musician-head"><button type="button" class="musician-select" data-action="select-musician" data-value="'+e(m.id)+'" aria-label="Select '+e(m.name)+'" aria-pressed="'+(s.selectedMusician===m.id)+'"><span class="musician-index">'+e(m.number)+'</span><span class="musician-role">'+e(m.role)+'</span></button><i class="led" data-musician-led="'+e(m.id)+'"></i><button type="button" class="source-badge '+(part.source!=='internal'?'external':'')+'" data-action="edit-musician" data-value="'+e(m.id)+'" title="Output route: '+e(sourceLabel)+'">'+source+'<i></i></button></div>'+A.internalSynthControl(m.id,select(prefix+'tone',m.tones,part.tone,{className:'musician-tone',attrs:'aria-label="'+e(m.name)+' internal instrument tone"'}))+'<div class="musician-buttons">'+button('M',{action:'toggle',value:prefix+'mute',className:part.mute?'active':'',attrs:'aria-label="Mute '+e(m.name)+'" aria-pressed="'+part.mute+'"'})+button('S',{action:'toggle',value:prefix+'solo',className:part.solo?'active':'',attrs:'aria-label="Solo '+e(m.name)+'" aria-pressed="'+part.solo+'"'})+button('FREEZE',{action:'toggle',value:prefix+'freeze',className:'freeze-button '+(part.freeze?'active':''),attrs:'aria-label="Freeze '+e(m.name)+'" aria-pressed="'+part.freeze+'"'})+button(A.icon('refresh'),{action:'regenerate',value:m.id,className:'regenerate-icon',raw:true,attrs:'aria-label="Regenerate '+e(m.name)+'"'})+'</div>'+range(prefix+'level','Level',part.level,{format:'level'})+range(prefix+'pan','Pan',part.pan,{min:-1,max:1,format:'pan'})+A.renderPluginStrip(m.id)+'</article>';
     }).join('')+'</div></section>';}
   function renderMain(s){switch(s.activeTab){case 'arrange':return renderArrange(s);case 'band':return A.renderBand(s);case 'performance':return A.renderPerformance(s);case 'styles':return renderStyleBrowser(s,true);case 'presets':return renderPresets(s);case 'mixer':return A.renderMixer(s);case 'settings':return A.renderSettings(s);default:return renderCompose(s);}}
   function rememberFocus(){const element=document.activeElement;if(!root.contains(element))return null;const item={};for(const attr of ['data-ui','data-bind','id','data-action','data-value'])if(element.hasAttribute(attr))item[attr]=element.getAttribute(attr);if(item['data-bind'])item.instance=[...root.querySelectorAll('[data-bind]')].filter(v=>v.dataset.bind===item['data-bind']).indexOf(element);if('selectionStart'in element){try{item.start=element.selectionStart;item.end=element.selectionEnd;}catch{}}return item;}
@@ -3624,8 +3913,31 @@ input[type=number].bpm-value::-webkit-inner-spin-button,input[type=number].bpm-v
   function batch(fn){suppressRender=true;try{return fn();}finally{suppressRender=false;render();}}
   function changeBarCount(value){const s=store.getState(),count=Math.max(1,Math.min(64,Math.round(num(value,s.bars.length))));const bars=structuredClone(s.bars);while(bars.length<count)bars.push(structuredClone(bars[bars.length-1]));bars.length=count;batch(()=>{set('bars',bars);set('selectedBar',Math.min(s.selectedBar,count-1));});ui.chordDraft=null;render();}
   function applyChord(){const input=document.getElementById('chord-input');if(!input)return;const chord=input.value.trim();let parsed;try{parsed=A.parseChord(chord);}catch{parsed=null;}if(!parsed||parsed.valid===false){input.setAttribute('aria-invalid','true');toast('Enter a valid chord, for example C, Am7, Dsus4 or G/B.');input.focus();return;}const s=store.getState();ui.chordDraft=null;set('bars.'+s.selectedBar+'.chord',chord);toast('Bar '+(s.selectedBar+1)+' · '+chord);}
-  function saveDialog(){lastFocus=document.activeElement;dialogKind='save';const s=store.getState();dialogRoot.innerHTML='<div class="dialog-backdrop"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><h2 id="dialog-title">Save musical session</h2><p>Keep this arrangement, its musician settings and mixer balance as your own snapshot.</p><label class="field" for="snapshot-name"><span class="field-label">Session name</span><input type="text" id="snapshot-name" maxlength="100" value="'+e(s.sessionName)+'" autocomplete="off"></label><div class="dialog-actions">'+button('Cancel',{action:'close-dialog'})+button('Save session',{action:'confirm-save',className:'primary'})+'</div></section></div>';const input=document.getElementById('snapshot-name');input.focus();input.select();}
-  function closeDialog(){dialogRoot.innerHTML='';dialogKind=null;if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true});else root.querySelector('[data-action="save-session"]')?.focus({preventScroll:true});}
+  function saveDialog(){lastFocus=document.activeElement;dialogKind='save';const s=store.getState();dialogRoot.innerHTML='<div class="dialog-backdrop"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><h2 id="dialog-title">Save musical session</h2><p>Keep this arrangement, its musician settings and mixer balance as your own snapshot. Hosted plug-in states are saved in the native host project.</p><label class="field" for="snapshot-name"><span class="field-label">Session name</span><input type="text" id="snapshot-name" maxlength="100" value="'+e(s.sessionName)+'" autocomplete="off"></label><div class="dialog-actions">'+button('Cancel',{action:'close-dialog'})+button('Save session',{action:'confirm-save',className:'primary'})+'</div></section></div>';const input=document.getElementById('snapshot-name');input.focus();input.select();}
+  function closeDialog(){const pluginMusician=pluginView?.musician;dialogRoot.innerHTML='';dialogKind=null;pluginView=null;if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true});else if(pluginMusician)root.querySelector('[data-action="plugin-dialog"][data-value="'+pluginMusician+'"]')?.focus({preventScroll:true});else root.querySelector('[data-action="save-session"]')?.focus({preventScroll:true});}
+  function paintPluginDialog(initialFocus=false){
+    if(dialogKind!=='plugins'||!pluginView)return;
+    const active=document.activeElement,within=dialogRoot.contains(active);
+    const focus=within?{id:active.id,action:active.dataset.action,value:active.dataset.value,bind:active.dataset.bind}:null;
+    if(within&&active.type==='search'){focus.start=active.selectionStart;focus.end=active.selectionEnd;}
+    const scroll=dialogRoot.querySelector('.plugin-catalog-list')?.scrollTop||0;
+    const bodyScroll=dialogRoot.querySelector('.plugin-dialog-body')?.scrollTop||0;
+    dialogRoot.innerHTML=A.renderPluginDialog(store.getState(),pluginView);
+    dialogRoot.querySelector('.plugin-catalog-list').scrollTop=scroll;
+    dialogRoot.querySelector('.plugin-dialog-body').scrollTop=bodyScroll;
+    let target;
+    if(focus){target=[...dialogRoot.querySelectorAll('button,input,select')].find(el=>!el.disabled&&(focus.bind?el.dataset.bind===focus.bind:focus.id?el.id===focus.id:el.dataset.action===focus.action&&el.dataset.value===focus.value));}
+    if(initialFocus)target=dialogRoot.querySelector('#plugin-search:not(:disabled)')||dialogRoot.querySelector('#plugin-close');
+    if(!target&&within)target=dialogRoot.querySelector('#plugin-close');
+    if(target){target.focus({preventScroll:true});if(focus?.start!=null&&target.setSelectionRange)target.setSelectionRange(focus.start,focus.end);}
+  }
+  function pluginDialog(id){
+    if(!A.MUSICIANS.some(m=>m.id===id))return;
+    lastFocus=document.activeElement;dialogKind='plugins';pluginView={musician:id,query:'',format:'all',selectedId:''};
+    paintPluginDialog(true);
+    if(A.plugins.isAvailable())A.plugins.request('host-plugins-refresh');
+  }
+  function pluginCommand(action,payload){const result=A.plugins.request(action,payload);if(!result.sent)toast(result.message);}
   function resetDialog(){lastFocus=document.activeElement;dialogKind='reset';dialogRoot.innerHTML='<div class="dialog-backdrop"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><h2 id="dialog-title">Reset the current session?</h2><p>Return to the first arrangement. Save a snapshot first if you want to keep your current changes.</p><div class="dialog-actions">'+button('Cancel',{action:'close-dialog'})+button('Reset session',{action:'confirm-reset',className:'primary'})+'</div></section></div>';dialogRoot.querySelector('button').focus();}
   function exportState(){if(A.nativeHost){A.nativeHost.exportFile('ARRANGIA-session.json',new TextEncoder().encode(store.serialize()));return;}const blob=new Blob([store.serialize()],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='ARRANGIA-session.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);toast('Session exported.');}
   function exportMIDI(){
@@ -3652,6 +3964,15 @@ input[type=number].bpm-value::-webkit-inner-spin-button,input[type=number].bpm-v
     regenerate(value){const s=store.getState(),id=value||s.selectedMusician;if(s.musicians[id]?.freeze){toast('Unfreeze this musician before regenerating its part.');return;}store.generate({variation:true,musician:id});toast((A.MUSICIANS.find(x=>x.id===id)?.name||'Musician')+' pattern regenerated.');},
     'select-musician'(id){set('selectedMusician',id);},
     'edit-musician'(id){batch(()=>{set('selectedMusician',id);set('activeTab','band');});},
+    'plugin-dialog':pluginDialog,
+    'plugin-select'(id){if(!pluginView)return;pluginView.selectedId=id;paintPluginDialog();},
+    'plugin-refresh'(){pluginCommand('host-plugins-refresh');},
+    'plugin-scan'(){pluginCommand('host-plugins-scan');},
+    'plugin-browse'(id){pluginCommand('host-plugin-browse',{musician:id});},
+    'plugin-load'(id){if(pluginView)pluginCommand('host-plugin-load',{musician:id,pluginId:pluginView.selectedId});},
+    'plugin-editor'(id){pluginCommand('host-plugin-editor',{musician:id});},
+    'plugin-remove'(id){pluginCommand('host-plugin-remove',{musician:id});},
+    'plugin-bypass'(id){pluginCommand('host-plugin-bypass',{musician:id,bypassed:!A.plugins.getSlot(id).bypassed});},
     'select-style'(id){store.applyStyle(id);toast(currentStyle(store.getState()).name+' selected.');},
     'favorite-style'(id){const list=store.getState().favoriteStyles||[];set('favoriteStyles',favorite(list,id)?list.filter(x=>x!==id):[...list,id]);},
     'filter-favorite-styles'(prefix){setUI(prefix+'Favorites',!ui[prefix+'Favorites']);},
@@ -3690,8 +4011,17 @@ input[type=number].bpm-value::-webkit-inner-spin-button,input[type=number].bpm-v
       set(path,input.type==='number'?num(input.value):input.value);
     }catch(error){toast(error.message||'Unable to change this value.');render();}
   });
+  dialogRoot.addEventListener('input',event=>{if(dialogKind==='plugins'&&event.target.id==='plugin-search'){pluginView.query=event.target.value;paintPluginDialog();}});
+  dialogRoot.addEventListener('change',event=>{
+    if(dialogKind!=='plugins')return;
+    const input=event.target;
+    if(input.id==='plugin-format'){pluginView.format=input.value;paintPluginDialog();}
+    if(input.dataset.pluginRoute===pluginView.musician){
+      set('musicians.'+pluginView.musician+'.source',input.value);
+    }
+  });
   document.addEventListener('keydown',event=>{
-    if(dialogKind){if(event.key==='Escape'){event.preventDefault();closeDialog();return;}if(event.key==='Enter'&&dialogKind==='save'&&event.target.id==='snapshot-name'){event.preventDefault();actions['confirm-save']();return;}if(event.key==='Tab'){const elements=[...dialogRoot.querySelectorAll('button,input,select,[tabindex="0"]')];const first=elements[0],last=elements[elements.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}return;}
+    if(dialogKind){if(event.key==='Escape'){event.preventDefault();closeDialog();return;}if(event.key==='Enter'&&dialogKind==='save'&&event.target.id==='snapshot-name'){event.preventDefault();actions['confirm-save']();return;}if(event.key==='Tab'){const elements=[...dialogRoot.querySelectorAll('button,input,select,[tabindex="0"]')].filter(el=>!el.matches(':disabled'));const first=elements[0],last=elements[elements.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}return;}
     if(event.target.id==='chord-input'&&event.key==='Enter'){event.preventDefault();applyChord();return;}
     if(event.target.getAttribute('role')==='tab'){
       const i=A.TABS.indexOf(event.target.dataset.value);let n;
@@ -3701,7 +4031,12 @@ input[type=number].bpm-value::-webkit-inner-spin-button,input[type=number].bpm-v
     if(event.target.matches('input[type=range][data-skew]')&&['ArrowUp','ArrowDown','ArrowRight','ArrowLeft','Home','End'].includes(event.key)){event.preventDefault();const input=event.target,min=Number(input.dataset.paramMin),max=Number(input.dataset.paramMax),increment=Number(input.dataset.paramStep);let value=Number(read(store.getState(),input.dataset.bind));if(event.key==='Home')value=min;else if(event.key==='End')value=max;else value+=['ArrowUp','ArrowRight'].includes(event.key)?increment:-increment;set(input.dataset.bind,Number(Math.max(min,Math.min(max,value)).toFixed(6)));return;}
     const step=event.target.closest('[data-action="step"]');if(step&&['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();const[lane,index]=step.dataset.value.split(':');const value=store.getState().patterns[lane][Number(index)];set('patterns.'+lane+'.'+index,Math.max(0,Math.min(127,value+(event.key==='ArrowUp'?8:-8))));}
   });
-  store.subscribe(()=>{if(!suppressRender)render();});
+  store.subscribe(()=>{if(!suppressRender){render();paintPluginDialog();}});
+  A.plugins.subscribe(snapshot=>{
+    if(snapshot.error&&snapshot.error!==lastPluginError)toast(snapshot.error);
+    lastPluginError=snapshot.error;
+    render();paintPluginDialog();
+  });
   // The host and the preview use the same display path; meters measure audio.
   A.updateTelemetry=(values={})=>{
     const {left=0,right=0,playing=false,clip=false,activity={},barIndex=0,step=0}=values;
@@ -3748,6 +4083,7 @@ input[type=number].bpm-value::-webkit-inner-spin-button,input[type=number].bpm-v
   let scoreKey = null;
   let uiRevision = 0;
   let ready = false;
+  let pluginsRequested = false;
   const interfaceRoot = global.document && global.document.getElementById('arrangia');
   if (interfaceRoot) {
     interfaceRoot.inert = true;
@@ -3759,7 +4095,7 @@ input[type=number].bpm-value::-webkit-inner-spin-button,input[type=number].bpm-v
   function send(command) {
     // Never let the temporary First Session overwrite a restored DAW project
     // while the first asynchronous native response is still in flight.
-    if (!ready && command.action !== 'request-state') return;
+    if (!ready && command.action !== 'request-state') return false;
     const outgoing = { ...command };
     if (outgoing.state) {
       const key = A.nativeScoreKey(outgoing.state);
@@ -3770,11 +4106,12 @@ input[type=number].bpm-value::-webkit-inner-spin-button,input[type=number].bpm-v
       outgoing.uiRevision = ++uiRevision;
     }
     backend.emitEvent('arrangia:command', outgoing);
+    return true;
   }
 
   A.nativeHost = {
     standalone: config.standalone === true,
-    send(action, payload = null) { send({ action, payload, version: 1, source: 'ui' }); },
+    send(action, payload = null) { return send({ action, payload, version: 1, source: 'ui' }); },
     exportFile(filename, bytes) {
       let binary = '';
       for (let offset = 0; offset < bytes.length; offset += 16384) {
@@ -3799,9 +4136,14 @@ input[type=number].bpm-value::-webkit-inner-spin-button,input[type=number].bpm-v
         interfaceRoot.removeAttribute('aria-busy');
         interfaceRoot.style.pointerEvents = '';
       }
+      if (!pluginsRequested) {
+        pluginsRequested = true;
+        A.nativeHost.send('host-plugins-refresh');
+      }
     } catch (error) { A.notify('Unable to restore the native session: ' + error.message); }
   });
   backend.addEventListener('arrangia:telemetry', values => A.updateTelemetry(values || {}));
+  backend.addEventListener('arrangia:plugins', values => A.plugins?.update(values));
   backend.addEventListener('arrangia:host-error', result => A.notify(result.message || 'The native operation could not be completed.'));
   backend.addEventListener('arrangia:file-saved', () => A.notify('File saved.'));
   backend.addEventListener('arrangia:import-session', result => {

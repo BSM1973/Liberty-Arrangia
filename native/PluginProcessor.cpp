@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "HostedInstrumentRack.h"
 #include "NativeSession.h"
 #include "core/ArrangiaSynth.h"
 #include "ArrangiaAssets.h"
@@ -81,11 +82,22 @@ public:
         scoreJson = envelope["score"].clone();
         currentScore = initialScore.release();
         applyParameters (session, {});
+        hosted.setLatencyChangedCallback ([this] (int latency)
+        {
+            owner.setLatencySamples (latency);
+            owner.stateRevision.fetch_add (1, std::memory_order_relaxed);
+        });
+        hosted.setStateChangedCallback ([this]
+        {
+            owner.updateHostDisplay (juce::AudioProcessorListener::ChangeDetails{}.withNonParameterStateChanged (true));
+        });
         maintenance = std::thread ([this] { maintainResources(); });
     }
 
     ~Impl()
     {
+        hosted.setLatencyChangedCallback ({});
+        hosted.setStateChangedCallback ({});
         maintenanceExit.store (true, std::memory_order_release);
         if (maintenance.joinable()) maintenance.join();
         delete pendingScore.exchange (nullptr, std::memory_order_acq_rel);
@@ -109,23 +121,25 @@ public:
 
     struct Routing
     {
-        bool allowed = true, internal = true, external = false;
+        bool allowed = true, internal = true, external = false, hosted = false;
         int channel = 1, octave = 0, minNote = 0, maxNote = 127;
         float velocity = 1.0f;
+        std::uint64_t pluginGeneration = 0;
     };
 
     struct NoteBinding
     {
-        bool internal = false, external = false;
-        std::uint8_t musician = 0, internalNote = 0, externalNote = 0, channel = 0;
+        bool internal = false, external = false, hosted = false;
+        std::uint8_t musician = 0, internalNote = 0, externalNote = 0, hostedNote = 0, channel = 0;
     };
 
-    enum class ActionKind : std::uint8_t { scoreOff, inputOff, panic, section, scoreOn, inputOn };
+    enum class ActionKind : std::uint8_t { scoreOff, inputOff, panic, section, scoreOn, inputOn, inputMidi };
     struct Action
     {
         int offset = 0, identity = 0, order = 0;
         ActionKind kind = ActionKind::scoreOff;
         std::uint8_t musician = 0, note = 0, channel = 0;
+        std::uint8_t status = 0, value = 0, bytes = 0;
         float velocity = 0.0f;
     };
 
@@ -276,6 +290,8 @@ public:
         rememberExternalPanic();
         sampleRate = rate > 0.0 ? rate : 44100.0;
         synth.prepare (sampleRate, std::max (1, blockSize));
+        hosted.prepare (sampleRate, std::max (1, blockSize));
+        owner.setLatencySamples (hosted.getLatencySamples());
         prepared = true;
         expectedValid = false;
         previousPlaying = false;
@@ -291,6 +307,7 @@ public:
         // until the next processBlock before discarding the active note map.
         rememberExternalPanic();
         synth.reset();
+        hosted.release();
         prepared = false;
         previousPlaying = false;
         expectedValid = false;
@@ -359,6 +376,8 @@ public:
         for (auto& b : scoreBindings) b = {};
         for (auto& channel : inputBindings) for (auto& b : channel) b = {};
         for (auto& musician : internalCounts) musician.fill (0);
+        for (auto& musician : hostedCounts) musician.fill (0);
+        for (auto& channel : pedalRecipients) channel.fill (0);
         for (auto& channel : externalCounts) channel.fill (0);
     }
 
@@ -372,6 +391,7 @@ public:
     void panic (int offset) noexcept
     {
         synth.allNotesOff (-1);
+        hosted.panic();
         for (int channel = 0; channel < 16; ++channel)
         {
             bool used = false;
@@ -419,7 +439,10 @@ public:
             settings.reverb = readValue (refs.reverb); settings.delay = readValue (refs.delay);
             Routing next;
             next.allowed = band && settings.level > 0.0f && ! readBool (refs.mute) && (! anySolo || readBool (refs.solo));
-            next.internal = source != 1; next.external = source != 0 || send;
+            next.hosted = source != 1 && hosted.hasAssignment (i);
+            next.internal = source != 1 && ! next.hosted;
+            next.external = source != 0 || send;
+            next.pluginGeneration = hosted.getSlotGeneration (i);
             next.channel = readInt (refs.channel); next.octave = readInt (refs.octave);
             next.minNote = readInt (refs.minNote); next.maxNote = readInt (refs.maxNote); next.velocity = readValue (refs.velocity);
             if (next.minNote > next.maxNote) std::swap (next.minNote, next.maxNote);
@@ -427,6 +450,10 @@ public:
             if (routingValid)
             {
                 if (previous.allowed && previous.internal && (! next.internal || ! next.allowed)) routingReleases[index] |= 1;
+                if (previous.pluginGeneration != next.pluginGeneration) routingReleases[index] |= 5;
+                if (previous.allowed && previous.hosted && (! next.hosted || ! next.allowed
+                    || next.octave != previous.octave || next.minNote != previous.minNote || next.maxNote != previous.maxNote))
+                    routingReleases[index] |= 4;
                 if (previous.allowed && previous.external && (! next.external || ! next.allowed || next.channel != previous.channel
                     || next.octave != previous.octave || next.minNote != previous.minNote || next.maxNote != previous.maxNote))
                     routingReleases[index] |= 2;
@@ -446,6 +473,7 @@ public:
         {
             const auto flags = routingReleases[static_cast<std::size_t> (binding.musician)];
             if ((flags & 1) != 0) binding.internal = false;
+            if ((flags & 4) != 0) binding.hosted = false;
             if ((flags & 2) != 0 && binding.external)
             {
                 emitMidi (0x80 | binding.channel, binding.externalNote, 0, offset);
@@ -457,11 +485,18 @@ public:
         for (auto& binding : scoreBindings) releaseBinding (binding);
         for (auto& channel : inputBindings) for (auto& binding : channel) releaseBinding (binding);
         for (int i = 0; i < arrangia::kMusicianCount; ++i)
+        {
             if ((routingReleases[static_cast<std::size_t> (i)] & 1) != 0)
             {
                 synth.allNotesOff (i);
                 internalCounts[static_cast<std::size_t> (i)].fill (0);
             }
+            if ((routingReleases[static_cast<std::size_t> (i)] & 4) != 0)
+            {
+                hosted.panic (i);
+                hostedCounts[static_cast<std::size_t> (i)].fill (0);
+            }
+        }
         // Shared effect returns keep their natural tails. Changing one part's
         // MIDI destination never resets another part or the internal audio bus.
     }
@@ -471,8 +506,10 @@ public:
         for (int i = 0; i < arrangia::kMusicianCount; ++i)
         {
             const auto index = static_cast<std::size_t> (i);
-            synthParameters.musicians[index].enabled = routing[index].allowed && routing[index].internal && currentMask[index];
+            synthParameters.musicians[index].enabled = routing[index].allowed
+                && (routing[index].internal || routing[index].hosted) && currentMask[index];
         }
+        synth.setInternalLatencySamples (hosted.getLatencySamples());
         synth.setParameters (synthParameters);
     }
 
@@ -500,6 +537,21 @@ public:
         for (int i = 0; i < 32 && externalPitch < route.minNote; ++i) externalPitch += 12;
         for (int i = 0; i < 32 && externalPitch > route.maxNote; ++i) externalPitch -= 12;
         const int externalVelocity = juce::jlimit (0, 127, static_cast<int> (std::lround (velocity * route.velocity * 127.0f)));
+        if (route.hosted && externalPitch >= 0 && externalPitch <= 127 && externalPitch >= route.minNote
+            && externalPitch <= route.maxNote && externalVelocity > 0)
+        {
+            // Overlapping score/keyboard notes (or octave-folded notes) share
+            // one sounding pitch. Pair the first ON with the final OFF, so a
+            // third-party synth cannot accumulate unbalanced stacked voices.
+            auto& count = hostedCounts[index][static_cast<std::size_t> (externalPitch)];
+            if (count > 0 || hosted.addMidi (musician, juce::MidiMessage::noteOn (1, externalPitch,
+                    static_cast<juce::uint8> (externalVelocity)), offset))
+            {
+                binding.hosted = true;
+                binding.hostedNote = static_cast<std::uint8_t> (externalPitch);
+                ++count;
+            }
+        }
         if (route.external && externalPitch >= 0 && externalPitch <= 127 && externalPitch >= route.minNote
             && externalPitch <= route.maxNote && externalVelocity > 0
             && emitMidi (0x90 | (route.channel - 1), externalPitch, externalVelocity, offset))
@@ -524,6 +576,12 @@ public:
             auto& count = externalCounts[static_cast<std::size_t> (binding.channel)][static_cast<std::size_t> (binding.externalNote)];
             if (count > 0) --count;
         }
+        if (binding.hosted)
+        {
+            auto& count = hostedCounts[static_cast<std::size_t> (binding.musician)][static_cast<std::size_t> (binding.hostedNote)];
+            if (count > 0 && --count == 0)
+                hosted.addMidi (binding.musician, juce::MidiMessage::noteOff (1, binding.hostedNote), offset);
+        }
         binding = {};
     }
 
@@ -540,20 +598,28 @@ public:
     {
         for (const auto metadata : midi)
         {
-            if (metadata.numBytes < 3 || metadata.data == nullptr) continue;
+            if (metadata.numBytes < 2 || metadata.data == nullptr) continue;
             const auto status = metadata.data[0] & 0xf0;
+            if (metadata.numBytes < 3 && status != 0xc0 && status != 0xd0) continue;
             Action action;
             action.offset = juce::jlimit (0, blockSamples - 1, metadata.samplePosition);
             action.channel = static_cast<std::uint8_t> (metadata.data[0] & 0x0f);
             action.note = static_cast<std::uint8_t> (metadata.data[1] & 0x7f);
+            action.musician = static_cast<std::uint8_t> (juce::jlimit (0, 5, readInt (selectedRef)));
             if (status == 0x90 && metadata.data[2] > 0)
             {
                 action.kind = ActionKind::inputOn;
-                action.musician = static_cast<std::uint8_t> (juce::jlimit (0, 5, readInt (selectedRef)));
                 action.velocity = static_cast<float> (metadata.data[2] & 0x7f) / 127.0f;
             }
             else if (status == 0x80 || status == 0x90) action.kind = ActionKind::inputOff;
             else if (status == 0xb0 && (metadata.data[1] == 120 || metadata.data[1] == 123)) action.kind = ActionKind::panic;
+            else if (status == 0xb0 || status == 0xe0 || status == 0xa0 || status == 0xc0 || status == 0xd0)
+            {
+                action.kind = ActionKind::inputMidi;
+                action.status = static_cast<std::uint8_t> (status);
+                action.value = metadata.numBytes >= 3 ? static_cast<std::uint8_t> (metadata.data[2] & 0x7f) : 0;
+                action.bytes = static_cast<std::uint8_t> (status == 0xc0 || status == 0xd0 ? 2 : 3);
+            }
             else continue;
             if (! addAction (action)) break;
         }
@@ -620,6 +686,36 @@ public:
             case ActionKind::inputOn: startNote (inputBindings[static_cast<std::size_t> (action.channel)][static_cast<std::size_t> (action.note)], action.musician, action.note, action.velocity, action.offset); break;
             case ActionKind::panic: panic (action.offset); break;
             case ActionKind::section: setSection (action.identity, action.offset); break;
+            case ActionKind::inputMidi:
+            {
+                const auto index = static_cast<std::size_t> (action.musician);
+                const auto& route = routing[index];
+                const bool selectedReceives = route.allowed && route.hosted && currentMask[index];
+                const juce::uint8 bytes[3] { action.status, action.note, action.value };
+                const juce::MidiMessage message (bytes, action.bytes);
+                const int pedal = action.status != 0xb0 ? -1
+                    : action.note == 64 ? 0 : action.note == 66 ? 1 : action.note == 69 ? 2 : -1;
+                if (pedal >= 0)
+                {
+                    auto& recipients = pedalRecipients[static_cast<std::size_t> (action.channel)][static_cast<std::size_t> (pedal)];
+                    if (action.value < 64)
+                    {
+                        // The musician selected now may differ from the one
+                        // that received sustain/sostenuto/hold earlier.
+                        const auto releaseMask = static_cast<unsigned> (recipients)
+                            | (selectedReceives ? 1u << action.musician : 0u);
+                        for (int slot = 0; slot < 6; ++slot)
+                            if ((releaseMask & (1u << slot)) != 0)
+                                hosted.addMidi (slot, message, action.offset);
+                        recipients = 0;
+                    }
+                    else if (selectedReceives && hosted.addMidi (action.musician, message, action.offset))
+                        recipients = static_cast<std::uint8_t> (recipients | (1u << action.musician));
+                }
+                else if (selectedReceives)
+                    hosted.addMidi (action.musician, message, action.offset);
+                break;
+            }
         }
     }
 
@@ -644,6 +740,7 @@ public:
         const bool globalParameterReset = readParameters();
         double bpm = readValue (bpmRef), ppq = expectedValid ? expectedPpq : 0.0;
         bool playing = false, hostPpq = false;
+        juce::AudioPlayHead::PositionInfo hostedPosition;
         if (standalone)
         {
             playing = previewPlaying.load (std::memory_order_acquire);
@@ -654,6 +751,7 @@ public:
         {
             if (const auto position = playHead->getPosition())
             {
+                hostedPosition = *position;
                 playing = position->getIsPlaying();
                 if (const auto tempo = position->getBpm())
                     if (std::isfinite (*tempo) && *tempo >= 1.0 && *tempo <= 1000.0) bpm = *tempo;
@@ -661,6 +759,20 @@ public:
                     if (std::isfinite (*beat) && std::abs (*beat) < 1.0e12) { ppq = *beat; hostPpq = true; }
             }
         }
+        hostedPosition.setBpm (bpm);
+        hostedPosition.setPpqPosition (ppq);
+        hostedPosition.setIsPlaying (playing);
+        if (standalone)
+        {
+            const auto time = ppq * 60.0 / bpm;
+            hostedPosition.setTimeInSeconds (time);
+            hostedPosition.setTimeInSamples (static_cast<juce::int64> (std::llround (time * sampleRate)));
+            const auto beats = currentScore != nullptr ? currentScore->beatsPerBar : 4.0;
+            hostedPosition.setTimeSignature (juce::AudioPlayHead::TimeSignature { currentScore != nullptr ? currentScore->numerator : 4,
+                                               currentScore != nullptr ? currentScore->denominator : 4 });
+            hostedPosition.setPpqPositionOfLastBarStart (std::floor (ppq / beats) * beats);
+        }
+        hosted.beginBlock (blockSamples, hostedPosition);
         const double beatsPerSample = bpm / (60.0 * sampleRate);
         const bool seek = playing && previousPlaying && expectedValid && hostPpq
                           && std::abs (ppq - expectedPpq) > std::max (0.002, 4.0 * beatsPerSample);
@@ -701,7 +813,15 @@ public:
         auto renderSegment = [&] (int start, int count)
         {
             if (count <= 0) return;
-            synth.render (left + start, right + start, count);
+            hosted.renderSegment (start, count);
+            std::array<const float*, 6> externalLeft {}, externalRight {};
+            for (int slot = 0; slot < 6; ++slot)
+            {
+                if (! routing[static_cast<std::size_t> (slot)].hosted) continue;
+                externalLeft[static_cast<std::size_t> (slot)] = hosted.getReadPointer (slot, 0, start);
+                externalRight[static_cast<std::size_t> (slot)] = hosted.getReadPointer (slot, 1, start);
+            }
+            synth.renderWithExternal (left + start, right + start, count, externalLeft, externalRight);
             const auto diagnostics = synth.diagnostics();
             peakLeft = std::max (peakLeft, diagnostics.peakLeft); peakRight = std::max (peakRight, diagnostics.peakRight);
             energyLeft += static_cast<double> (diagnostics.rmsLeft) * diagnostics.rmsLeft * count;
@@ -740,6 +860,8 @@ public:
     ArrangiaAudioProcessor& owner;
     const bool standalone;
     mutable juce::CriticalSection sessionLock;
+    juce::CriticalSection hostStateLock;
+    juce::MemoryBlock lastCompleteHostState;
     juce::var session, scoreJson;
     std::atomic<arrangia_native::NativeScore*> pendingScore { nullptr };
     arrangia_native::NativeScore* currentScore = nullptr;
@@ -761,6 +883,7 @@ public:
     std::atomic<float>* reverbRef = nullptr; std::atomic<float>* delayRef = nullptr; std::atomic<float>* delayTimeRef = nullptr;
     std::atomic<float>* feedbackRef = nullptr; std::atomic<float>* chorusRef = nullptr;
     arrangia::Synth synth;
+    arrangia::HostedInstrumentRack hosted;
     arrangia::SynthParameters synthParameters;
     std::array<Routing, 6> routing {};
     std::array<std::uint8_t, 6> routingReleases {};
@@ -773,6 +896,8 @@ public:
     std::array<NoteBinding, arrangia_native::maxScoreNotes> scoreBindings {};
     std::array<std::array<NoteBinding, 128>, 16> inputBindings {};
     std::array<std::array<std::uint16_t, 128>, 6> internalCounts {};
+    std::array<std::array<std::uint16_t, 128>, 6> hostedCounts {};
+    std::array<std::array<std::uint8_t, 3>, 16> pedalRecipients {};
     std::array<std::array<std::uint16_t, 128>, 16> externalCounts {};
     std::array<Action, maxBlockActions> actions {};
     int actionCount = 0;
@@ -790,6 +915,8 @@ ArrangiaAudioProcessor::ArrangiaAudioProcessor()
       impl (std::make_unique<Impl> (*this))
 {
     for (const auto& definition : arrangia_native::parameterDefinitions()) parameters.addParameterListener (definition.path, this);
+    juce::MemoryBlock initialSnapshot;
+    getStateInformation (initialSnapshot);
 }
 
 ArrangiaAudioProcessor::~ArrangiaAudioProcessor()
@@ -813,6 +940,20 @@ juce::var ArrangiaAudioProcessor::getSessionForUI() const { return impl->session
 std::uint64_t ArrangiaAudioProcessor::getStateRevision() const noexcept { return stateRevision.load (std::memory_order_relaxed); }
 bool ArrangiaAudioProcessor::isStandalone() const noexcept { return juce::JUCEApplicationBase::isStandaloneApp(); }
 bool ArrangiaAudioProcessor::isPreviewPlaying() const noexcept { return impl->previewPlaying.load (std::memory_order_acquire); }
+arrangia::HostedInstrumentRack& ArrangiaAudioProcessor::hostedInstruments() noexcept { return impl->hosted; }
+const arrangia::HostedInstrumentRack& ArrangiaAudioProcessor::hostedInstruments() const noexcept { return impl->hosted; }
+
+void ArrangiaAudioProcessor::activateLocalMusician (int musician)
+{
+    if (musician < 0 || musician >= arrangia_native::musicianCount) return;
+    const auto path = "musicians." + juce::String (arrangia_native::musicianIds[static_cast<std::size_t> (musician)]) + ".source";
+    if (auto* parameter = parameters.getParameter (path))
+    {
+        parameter->beginChangeGesture();
+        parameter->setValueNotifyingHost (parameter->convertTo0to1 (0.0f));
+        parameter->endChangeGesture();
+    }
+}
 
 void ArrangiaAudioProcessor::setPreviewPlaying (bool playing)
 {
@@ -847,19 +988,37 @@ juce::var ArrangiaAudioProcessor::getTelemetryForUI() const
 
 void ArrangiaAudioProcessor::getStateInformation (juce::MemoryBlock& destination)
 {
-    const juce::ScopedLock lock (impl->sessionLock);
+    const juce::ScopedLock saveLock (impl->hostStateLock);
+    const auto hostedState = impl->hosted.getStateForHost();
+    if (hostedState.hasProperty ("complete") && ! static_cast<bool> (hostedState["complete"]))
+    {
+        // AudioProcessor's void state API cannot report a save failure to the
+        // DAW. Do not write a partial rack or silently discard its instruments.
+        destination = impl->lastCompleteHostState;
+        juce::Logger::writeToLog ("ARRANGIA: hosted instrument state could not be saved; the last complete snapshot is retained. "
+                                  + hostedState["error"].toString());
+        return;
+    }
     auto tree = parameters.copyState();
     auto* envelope = new juce::DynamicObject();
     envelope->setProperty ("version", 1);
-    envelope->setProperty ("state", impl->sessionWithParameters());
-    envelope->setProperty ("score", impl->scoreJson.clone());
+    {
+        const juce::ScopedLock lock (impl->sessionLock);
+        envelope->setProperty ("state", impl->sessionWithParameters());
+        envelope->setProperty ("score", impl->scoreJson.clone());
+    }
     tree.setProperty ("arrangiaSession", juce::JSON::toString (juce::var (envelope), true), nullptr);
+    tree.setProperty ("arrangiaHostedInstruments", juce::JSON::toString (hostedState, true), nullptr);
     if (auto xml = tree.createXml()) copyXmlToBinary (*xml, destination);
+    impl->lastCompleteHostState = destination;
 }
 
 void ArrangiaAudioProcessor::setStateInformation (const void* data, int bytes)
 {
-    if (data == nullptr || bytes <= 0 || bytes > arrangia_native::maxSessionBytes * 2) return;
+    // Six hosted instruments may have substantial state. Arrangement JSON keeps
+    // its original 8 MB bound; binary plug-in state never crosses the WebView.
+    constexpr int maximumHostStateBytes = 320 * 1024 * 1024;
+    if (data == nullptr || bytes <= 0 || bytes > maximumHostStateBytes) return;
     const auto xml = getXmlFromBinary (data, bytes);
     if (xml == nullptr) return;
     const auto tree = juce::ValueTree::fromXml (*xml);
@@ -868,15 +1027,52 @@ void ArrangiaAudioProcessor::setStateInformation (const void* data, int bytes)
     juce::String error;
     juce::var state;
     if (! arrangia_native::validateSession (envelope["state"], state, error)) return;
-    auto score = arrangia_native::compileScore (envelope["score"], error);
+    auto scoreJson = envelope["score"].clone();
+    if (scoreJson.isObject() && ! scoreJson.hasProperty ("timeSignature"))
+    {
+        // A 0.3.1 session already records the displayed meter even though its
+        // score only records quarter-note length: preserve 6/8 versus 3/4.
+        const auto parts = juce::StringArray::fromTokens (state["meter"].toString(), "/", "");
+        if (parts.size() == 2 && parts[0].isNotEmpty() && parts[1].isNotEmpty()
+            && parts[0].containsOnly ("0123456789") && parts[1].containsOnly ("0123456789"))
+        {
+            const int numerator = parts[0].getIntValue(), denominator = parts[1].getIntValue();
+            if (numerator > 0 && numerator <= 64 && (denominator == 2 || denominator == 4 || denominator == 8 || denominator == 16)
+                && std::abs (numerator * 4.0 / denominator - static_cast<double> (scoreJson["beatsPerBar"])) < 0.000001)
+            {
+                auto* signature = new juce::DynamicObject();
+                signature->setProperty ("numerator", numerator);
+                signature->setProperty ("denominator", denominator);
+                scoreJson.getDynamicObject()->setProperty ("timeSignature", juce::var (signature));
+            }
+        }
+    }
+    auto score = arrangia_native::compileScore (scoreJson, error);
     if (! score || score->numBars != state["bars"].size()) return;
-    const juce::ScopedLock lock (impl->sessionLock);
-    parameters.replaceState (tree);
-    // The full canonical snapshot also protects against missing/obsolete APVTS children.
-    impl->applyParameters (state, {});
-    impl->session = std::move (state);
-    impl->scoreJson = envelope["score"].clone();
-    impl->publish (std::move (score));
+    auto hostedState = juce::JSON::parse (tree.getProperty ("arrangiaHostedInstruments").toString());
+    if (! tree.hasProperty ("arrangiaHostedInstruments"))
+    {
+        // Projects saved before instrument hosting must also clear any rack
+        // already loaded in this processor, restoring their internal sounds.
+        auto* emptyRack = new juce::DynamicObject();
+        emptyRack->setProperty ("version", 1);
+        emptyRack->setProperty ("slots", juce::var (juce::Array<juce::var>()));
+        hostedState = juce::var (emptyRack);
+    }
+    // A concurrent DAW save must see one complete session. Rack validation
+    // precedes all parameter/score changes and synchronously reserves slots.
+    const juce::ScopedLock saveLock (impl->hostStateLock);
+    if (! impl->hosted.restoreStateFromHost (hostedState)) return;
+    {
+        const juce::ScopedLock lock (impl->sessionLock);
+        parameters.replaceState (tree);
+        // The full canonical snapshot also protects against missing/obsolete APVTS children.
+        impl->applyParameters (state, {});
+        impl->session = std::move (state);
+        impl->scoreJson = std::move (scoreJson);
+        impl->publish (std::move (score));
+    }
+    impl->lastCompleteHostState.replaceAll (data, static_cast<std::size_t> (bytes));
     impl->panicRequested.store (true, std::memory_order_release);
     stateRevision.fetch_add (1, std::memory_order_relaxed);
 }

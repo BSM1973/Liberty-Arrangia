@@ -2,11 +2,7 @@
   'use strict';
 
   const A = global.Arrangia = global.Arrangia || {};
-  const sources = [
-    { value: 'internal', label: 'Internal' },
-    { value: 'external', label: 'External MIDI' },
-    { value: 'both', label: 'Both' }
-  ];
+  const sources = A.PLUGIN_SOURCES;
   const patterns = ['Core', 'Sparse', 'Syncopated', 'Arpeggio', 'Walking', 'Broken chords'];
   const registers = ['Natural', 'Low', 'High', 'Wide'];
 
@@ -57,13 +53,13 @@
     }).join('');
 
     const controls = [
-      bandField(A.select(p + 'tone', current.definition.tones, m.tone, { label: 'Instrument tone' })),
+      bandField(A.internalSynthControl(current.id, A.select(p + 'tone', current.definition.tones, m.tone, { label: 'Internal instrument tone' }))),
       bandField(A.select(p + 'pattern', patterns, m.pattern, { label: 'Rhythmic pattern' })),
       bandField(A.number(p + 'variation', m.variation, { label: 'Variation', min: 0, max: 127 })),
       bandField(A.select(p + 'register', registers, m.register, { label: 'Register' })),
 
-      bandField(A.select(p + 'source', sources, m.source, { label: 'Instrument source' })),
-      bandField(A.number(p + 'midiChannel', m.midiChannel, { label: 'MIDI channel', min: 1, max: 16 })),
+      bandField(A.select(p + 'source', sources, m.source, { label: 'Output route' })),
+      bandField(A.number(p + 'midiChannel', m.midiChannel, { label: 'DAW MIDI channel', min: 1, max: 16 })),
       bandField(A.number(p + 'octave', m.octave, { label: 'MIDI output octave', min: -3, max: 3 })),
       bandField(A.range(p + 'velocity', 'MIDI velocity', m.velocity, { max: 2 })),
 
@@ -73,13 +69,13 @@
       bandField(A.number(p + 'maxNote', m.maxNote, { label: 'Highest MIDI note', min: 0, max: 127 })),
       bandField(A.range(p + 'noteDensity', 'Note density', m.noteDensity)),
 
-      bandField(A.range(p + 'toneAmount', 'Tone', m.toneAmount)),
+      bandField(A.internalSynthControl(current.id, A.range(p + 'toneAmount', 'Tone', m.toneAmount))),
       bandField(A.range(p + 'reverb', 'Reverb send', m.reverb)),
       bandField(A.range(p + 'delay', 'Delay send', m.delay)),
-      bandField(A.range(p + 'decay', 'Decay', m.decay, { min: 0.05, max: 4, skew: 0.235, format: 'decay' })),
+      bandField(A.internalSynthControl(current.id, A.range(p + 'decay', 'Decay', m.decay, { min: 0.05, max: 4, skew: 0.235, format: 'decay' }))),
 
-      bandField(A.range(p + 'attack', 'Attack', m.attack, { min: 0.001, max: 2, step: 0.001, format: 'seconds' })),
-      bandField(A.range(p + 'release', 'Release', m.release, { min: 0.02, max: 4, format: 'seconds' })),
+      bandField(A.internalSynthControl(current.id, A.range(p + 'attack', 'Attack', m.attack, { min: 0.001, max: 2, step: 0.001, format: 'seconds' }))),
+      bandField(A.internalSynthControl(current.id, A.range(p + 'release', 'Release', m.release, { min: 0.02, max: 4, format: 'seconds' }))),
       bandField(A.range(p + 'level', 'Level', m.level, { format: 'level' })),
       bandField(A.range(p + 'pan', 'Pan', m.pan, { min: -1, max: 1, format: 'pan' }))
     ].join('');
@@ -90,14 +86,16 @@
           action: 'regenerate', value: current.id, className: 'primary band-regenerate', raw: true
         })) +
       '<div class="band-musician-tabs" role="group" aria-label="Selected musician">' + tabs + '</div>' +
-      '<div class="band-editor-scroll" data-scroll="band-editor" tabindex="0" aria-label="Instrument sound and MIDI controls"><div class="band-controls-grid">' + controls + '</div></div>' +
+      '<div class="band-editor-scroll" data-scroll="band-editor" tabindex="0" aria-label="Instrument sound and MIDI controls"><div class="band-plugin-summary">' +
+      A.renderPluginStrip(current.id) + (A.pluginOccupied(current.id) ? '<p>Open the plug-in editor to shape its sound. Dimmed controls belong to the internal synth.</p>' : '') +
+      '</div><div class="band-controls-grid">' + controls + '</div></div>' +
       '<div class="band-pattern-overview"><h3>PATTERN AT A GLANCE / FIRST 16 STEPS</h3>' +
         '<div class="band-pattern-row"><span class="band-pattern-label">' + A.escape(current.definition.name) + '</span>' +
         '<div class="band-pattern-steps" aria-label="First sixteen generated steps">' +
           Array.from({ length: 16 }, function (_, index) {
             return '<span class="band-pattern-step' + (Number(values[index]) > 0 ? ' is-active' : '') + '" title="Step ' + (index + 1) + ': ' + (Number(values[index]) || 0) + '"></span>';
           }).join('') + '</div></div></div>' +
-      '<footer class="band-panel-footer"><p>' + dot(true) + '<span>Synthesized instruments. External MIDI routing choices are saved with the session; native output requires a connected plugin host. Output octave and velocity affect MIDI only; Register remains separate. Generate applies pattern choices.</span></p>' +
+      '<footer class="band-panel-footer"><p>' + dot(true) + '<span>Local = internal synth or hosted plug-in. MIDI = DAW output. Octave, velocity and note range affect plug-in and outgoing MIDI. Register shapes the part. Generate applies pattern choices.</span></p>' +
         A.button('<span>Edit steps</span>' + A.icon('arrowRight'), { action: 'tab', value: 'performance', className: 'band-edit-steps', raw: true }) + '</footer></section>';
   };
 
@@ -154,14 +152,15 @@
       mixerControl(A.range('effects.chorus', 'Chorus', state.effects.chorus, { max: 0.4 }))
     ].join('');
     const musician = [
-      mixerControl(A.select(p + 'tone', current.definition.tones, m.tone, { label: current.definition.name }), 'mixer-selected-field'),
-      mixerControl(A.select(p + 'source', sources, m.source, { label: 'Instrument source' }), 'mixer-selected-field'),
-      mixerControl(A.number(p + 'midiChannel', m.midiChannel, { label: 'MIDI channel', min: 1, max: 16 }), 'mixer-selected-field'),
+      '<div class="mixer-plugin-summary">' + A.renderPluginStrip(current.id) + '</div>',
+      mixerControl(A.internalSynthControl(current.id, A.select(p + 'tone', current.definition.tones, m.tone, { label: current.definition.name + ' · internal tone' })), 'mixer-selected-field'),
+      mixerControl(A.select(p + 'source', sources, m.source, { label: 'Output route' }), 'mixer-selected-field'),
+      mixerControl(A.number(p + 'midiChannel', m.midiChannel, { label: 'DAW MIDI channel', min: 1, max: 16 }), 'mixer-selected-field'),
       mixerControl(A.number(p + 'octave', m.octave, { label: 'MIDI output octave', min: -3, max: 3 }), 'mixer-selected-field'),
       mixerControl(A.range(p + 'velocity', 'MIDI velocity', m.velocity, { max: 2 })),
       mixerControl(A.range(p + 'level', 'Level', m.level, { format: 'level' })),
       mixerControl(A.range(p + 'pan', 'Pan', m.pan, { min: -1, max: 1, format: 'pan' })),
-      mixerControl(A.range(p + 'toneAmount', 'Tone', m.toneAmount)),
+      mixerControl(A.internalSynthControl(current.id, A.range(p + 'toneAmount', 'Tone', m.toneAmount))),
       mixerControl(A.range(p + 'reverb', 'Reverb send', m.reverb)),
       mixerControl(A.range(p + 'delay', 'Delay send', m.delay))
     ].join('');
@@ -181,7 +180,7 @@
       const path = 'musicians.' + definition.id + '.';
       return '<div class="settings-routing-row"><span class="settings-routing-name">' + A.escape(definition.name) + '</span>' +
         A.select(path + 'source', sources, musician.source, { label: definition.name + ' source' }) +
-        A.number(path + 'midiChannel', musician.midiChannel, { label: 'Channel', min: 1, max: 16 }) + '</div>';
+        A.number(path + 'midiChannel', musician.midiChannel, { label: 'DAW channel', min: 1, max: 16 }) + '</div>';
     }).join('');
 
     return '<section class="panel main-panel settings-panel" aria-label="Musical engine settings">' +
@@ -193,17 +192,17 @@
         '<div class="settings-toggles">' +
           stateButton('Smooth voice leading', 'voiceLeading', state.voiceLeading) +
           stateButton('Band enabled', 'bandEnabled', state.bandEnabled) +
-          stateButton('Also send internal parts', 'sendInternal', state.sendInternal) +
+          stateButton('Also send local parts', 'sendInternal', state.sendInternal) +
         '</div></section>' +
         '<div class="settings-playback-scroll" data-scroll="settings-playback" tabindex="0" aria-label="Playback and musician routing">' +
           '<section class="settings-playback"><h3 class="panel-section-title">PLAYBACK &amp; STATE</h3>' +
             '<p class="settings-headline">Real instruments. Real musical parts.</p>' +
-            '<p class="settings-playback-copy">Press Play in the header to hear the synthesized ensemble. Set the preview tempo beside the master, or next to Play in a smaller window. A connected plugin uses its DAW transport. The Band switch silences accompaniment without moving the playhead.</p></section>' +
+            '<p class="settings-playback-copy">Press Play in the standalone app or browser preview; ARRANGIA in a DAW follows its transport. The Band switch silences accompaniment without moving the playhead. Each musician can use an internal synth or one hosted instrument in the native app.</p></section>' +
           '<section class="settings-midi"><h3 class="panel-section-title">EXTERNAL MIDI / MUSICIAN ROUTING</h3>' +
             '<div class="settings-routing">' + routing + '</div>' +
-            '<p class="settings-routing-note">Routing choices are stored in this session. Native MIDI output and host transport require the plugin integration; this browser preview does not load external VST3 or AU instruments.</p></section>' +
+            '<p class="settings-routing-note">Local instrument uses the internal synth or the plug-in chosen with Plugin… on that musician’s strip. MIDI to DAW keeps the local instrument silent; Local + MIDI uses both paths. DAW MIDI channel affects external output; a hosted instrument receives its own part on channel 1. This browser preview cannot load VST3 or AU instruments.</p></section>' +
           '<section class="settings-session"><h3 class="panel-section-title">SESSION STATE</h3>' +
-            '<p>Save your settings as JSON, or export the arrangement as a MIDI file with one track per musician.</p>' +
+            '<p>Export arrangement and mixer settings as JSON, or export a MIDI file with one track per musician. Hosted plug-in states belong to the native host project and are not included in JSON exports or arrangement snapshots.</p>' +
             '<div class="settings-session-actions">' +
               A.button('Export session', { action: 'export-state' }) +
               A.button('Import session', { action: 'import-state' }) +

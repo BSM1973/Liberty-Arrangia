@@ -8,6 +8,8 @@
   const store=A.createStore(globalThis.__JUCE__?.backend?{storage:false}:{}); A.store=store;
   const ui={sidebarQuery:'',sidebarGenre:'all',sidebarTempo:'all',sidebarFavorites:false,styleQuery:'',styleGenre:'all',styleTempo:'all',styleMood:'all',styleFavorites:false,presetQuery:'',presetGroup:'All sessions',presetFavorites:false,repeatLength:2,chordDraft:null,toastTimer:null};
   let suppressRender=false, lastFocus=null, dialogKind=null;
+  let pluginView=null;
+  let lastPluginError='';
   let previewStarting=false, previewRequest=0, playbackMarker=null;
   let lastTelemetry={left:0,right:0,playing:false,clip:false,activity:{},barIndex:0,step:0};
   const read=(object,path)=>path.split('.').reduce((value,key)=>value==null?undefined:value[key],object);
@@ -37,7 +39,7 @@
       play.classList.toggle('active',!!status.playing);
       play.setAttribute('aria-pressed',String(!!status.playing));
       play.setAttribute('aria-label',daw?'Playback follows the connected DAW':status.playing?'Stop audio preview':'Start audio preview');
-      play.title=daw?'Use the connected DAW transport.':'Play the arrangement with the built-in synthesized instruments';
+      play.title=daw?'Use the connected DAW transport.':'Play the arrangement with the selected local instruments';
       play.innerHTML=A.icon(status.playing?'stop':'play')+'<span>'+(daw?'DAW':previewStarting?'Starting':status.playing?'Playing':'Play')+'</span>';
     }
     const stop=root.querySelector('[data-action="preview-stop"]');
@@ -122,9 +124,10 @@
     const groups=['All sessions',...A.PRESET_GROUPS.filter(g=>g!=='All sessions')]; if(!groups.includes('My snapshots'))groups.push('My snapshots');
     return '<section class="panel main-panel presets-panel"><div class="panel-heading"><div class="heading-copy"><h2>06 / PRESETS / MUSICAL SESSIONS</h2><p>100 factory arrangements plus your own snapshots.</p></div>'+button('Save as…',{action:'save-session',className:'primary'})+'</div><div class="presets-body"><aside class="preset-categories" data-scroll="preset-categories">'+groups.map(group=>'<button type="button" class="preset-category '+(ui.presetGroup===group?'active':'')+'" data-action="preset-group" data-value="'+e(group)+'" aria-pressed="'+(ui.presetGroup===group)+'">'+e(group)+'</button>').join('')+'</aside><div class="preset-browser"><div class="preset-search-row"><input type="search" data-ui="presetQuery" placeholder="Find your next session…" aria-label="Search sessions" value="'+e(ui.presetQuery)+'">'+star('filter-favorite-presets','',ui.presetFavorites,'Show favorite sessions')+'</div><div class="preset-list" data-scroll="preset-list">'+(filteredPresets(s).map(p=>'<button type="button" class="preset-item '+(s.previewPresetId===p.id?'selected':'')+'" data-action="preview-preset" data-value="'+e(p.id)+'" aria-pressed="'+(s.previewPresetId===p.id)+'"><strong>'+e(p.name)+'</strong><small>'+e(presetCategory(p))+'</small></button>').join('')||'<p class="empty-state">No matching sessions.</p>')+'</div></div><aside class="preset-notes"><h3>SESSION NOTES</h3><h4 class="preset-notes-title">'+e(preset.name)+'</h4><p class="preset-notes-description">'+e(preset.description||'Your saved arrangement, musician settings and mixer balance.')+'</p><p class="preset-notes-style">'+e(style.name)+'</p>'+button('Load session',{action:'load-preset',value:preset.id,className:'primary'})+button((favorite(s.favoritePresets,preset.id)?'★':'☆')+' Favorite',{action:'favorite-preset',value:preset.id,attrs:'aria-pressed="'+favorite(s.favoritePresets,preset.id)+'"'})+'<div class="preset-navigation">'+button('‹ Previous',{action:'preset-prev'})+button('Next ›',{action:'preset-next'})+button('Random',{action:'preset-random'})+button('Reset',{action:'reset-session'})+'</div></aside></div></section>';
   }
-  function renderBandStrips(s){return '<section class="virtual-band" aria-label="Virtual band mixer"><div class="band-row-heading"><div class="band-row-heading-left"><h2>04 / VIRTUAL BAND</h2><p>HD synthesis · independent musicians</p></div><span class="ensemble-count">ENSEMBLE / 06</span></div><div class="musician-grid">'+A.MUSICIANS.map(m=>{
-    const part=s.musicians[m.id],prefix='musicians.'+m.id+'.'; const source=part.source==='external'?'MIDI':part.source==='both'?'BOTH':'INT';
-    return '<article class="musician-card '+(s.selectedMusician===m.id?'selected':'')+'" data-musician="'+e(m.id)+'"><div class="musician-head"><button type="button" class="musician-select" data-action="select-musician" data-value="'+e(m.id)+'" aria-label="Select '+e(m.name)+'" aria-pressed="'+(s.selectedMusician===m.id)+'"><span class="musician-index">'+e(m.number)+'</span><span class="musician-role">'+e(m.role)+'</span></button><i class="led" data-musician-led="'+e(m.id)+'"></i><button type="button" class="source-badge '+(part.source!=='internal'?'external':'')+'" data-action="edit-musician" data-value="'+e(m.id)+'" title="Instrument source: '+e(part.source)+'">'+source+'<i></i></button></div>'+select(prefix+'tone',m.tones,part.tone,{className:'musician-tone',attrs:'aria-label="'+e(m.name)+' instrument tone"'})+'<div class="musician-buttons">'+button('M',{action:'toggle',value:prefix+'mute',className:part.mute?'active':'',attrs:'aria-label="Mute '+e(m.name)+'" aria-pressed="'+part.mute+'"'})+button('S',{action:'toggle',value:prefix+'solo',className:part.solo?'active':'',attrs:'aria-label="Solo '+e(m.name)+'" aria-pressed="'+part.solo+'"'})+button('FREEZE',{action:'toggle',value:prefix+'freeze',className:'freeze-button '+(part.freeze?'active':''),attrs:'aria-label="Freeze '+e(m.name)+'" aria-pressed="'+part.freeze+'"'})+button(A.icon('refresh'),{action:'regenerate',value:m.id,className:'regenerate-icon',raw:true,attrs:'aria-label="Regenerate '+e(m.name)+'"'})+'</div>'+range(prefix+'level','Level',part.level,{format:'level'})+range(prefix+'pan','Pan',part.pan,{min:-1,max:1,format:'pan'})+'</article>';
+  function renderBandStrips(s){return '<section class="virtual-band" aria-label="Virtual band mixer"><div class="band-row-heading"><div class="band-row-heading-left"><h2>04 / VIRTUAL BAND</h2><p>Internal synths · native plug-in instruments</p></div><span class="ensemble-count">ENSEMBLE / 06</span></div><div class="musician-grid">'+A.MUSICIANS.map(m=>{
+    const part=s.musicians[m.id],prefix='musicians.'+m.id+'.'; const source=part.source==='external'?'MIDI':part.source==='both'?'BOTH':A.pluginOccupied(m.id)?'PLUG':'INT';
+    const sourceLabel=A.PLUGIN_SOURCES.find(item=>item.value===part.source)?.label||part.source;
+    return '<article class="musician-card '+(s.selectedMusician===m.id?'selected':'')+'" data-musician="'+e(m.id)+'"><div class="musician-head"><button type="button" class="musician-select" data-action="select-musician" data-value="'+e(m.id)+'" aria-label="Select '+e(m.name)+'" aria-pressed="'+(s.selectedMusician===m.id)+'"><span class="musician-index">'+e(m.number)+'</span><span class="musician-role">'+e(m.role)+'</span></button><i class="led" data-musician-led="'+e(m.id)+'"></i><button type="button" class="source-badge '+(part.source!=='internal'?'external':'')+'" data-action="edit-musician" data-value="'+e(m.id)+'" title="Output route: '+e(sourceLabel)+'">'+source+'<i></i></button></div>'+A.internalSynthControl(m.id,select(prefix+'tone',m.tones,part.tone,{className:'musician-tone',attrs:'aria-label="'+e(m.name)+' internal instrument tone"'}))+'<div class="musician-buttons">'+button('M',{action:'toggle',value:prefix+'mute',className:part.mute?'active':'',attrs:'aria-label="Mute '+e(m.name)+'" aria-pressed="'+part.mute+'"'})+button('S',{action:'toggle',value:prefix+'solo',className:part.solo?'active':'',attrs:'aria-label="Solo '+e(m.name)+'" aria-pressed="'+part.solo+'"'})+button('FREEZE',{action:'toggle',value:prefix+'freeze',className:'freeze-button '+(part.freeze?'active':''),attrs:'aria-label="Freeze '+e(m.name)+'" aria-pressed="'+part.freeze+'"'})+button(A.icon('refresh'),{action:'regenerate',value:m.id,className:'regenerate-icon',raw:true,attrs:'aria-label="Regenerate '+e(m.name)+'"'})+'</div>'+range(prefix+'level','Level',part.level,{format:'level'})+range(prefix+'pan','Pan',part.pan,{min:-1,max:1,format:'pan'})+A.renderPluginStrip(m.id)+'</article>';
     }).join('')+'</div></section>';}
   function renderMain(s){switch(s.activeTab){case 'arrange':return renderArrange(s);case 'band':return A.renderBand(s);case 'performance':return A.renderPerformance(s);case 'styles':return renderStyleBrowser(s,true);case 'presets':return renderPresets(s);case 'mixer':return A.renderMixer(s);case 'settings':return A.renderSettings(s);default:return renderCompose(s);}}
   function rememberFocus(){const element=document.activeElement;if(!root.contains(element))return null;const item={};for(const attr of ['data-ui','data-bind','id','data-action','data-value'])if(element.hasAttribute(attr))item[attr]=element.getAttribute(attr);if(item['data-bind'])item.instance=[...root.querySelectorAll('[data-bind]')].filter(v=>v.dataset.bind===item['data-bind']).indexOf(element);if('selectionStart'in element){try{item.start=element.selectionStart;item.end=element.selectionEnd;}catch{}}return item;}
@@ -143,8 +146,31 @@
   function batch(fn){suppressRender=true;try{return fn();}finally{suppressRender=false;render();}}
   function changeBarCount(value){const s=store.getState(),count=Math.max(1,Math.min(64,Math.round(num(value,s.bars.length))));const bars=structuredClone(s.bars);while(bars.length<count)bars.push(structuredClone(bars[bars.length-1]));bars.length=count;batch(()=>{set('bars',bars);set('selectedBar',Math.min(s.selectedBar,count-1));});ui.chordDraft=null;render();}
   function applyChord(){const input=document.getElementById('chord-input');if(!input)return;const chord=input.value.trim();let parsed;try{parsed=A.parseChord(chord);}catch{parsed=null;}if(!parsed||parsed.valid===false){input.setAttribute('aria-invalid','true');toast('Enter a valid chord, for example C, Am7, Dsus4 or G/B.');input.focus();return;}const s=store.getState();ui.chordDraft=null;set('bars.'+s.selectedBar+'.chord',chord);toast('Bar '+(s.selectedBar+1)+' · '+chord);}
-  function saveDialog(){lastFocus=document.activeElement;dialogKind='save';const s=store.getState();dialogRoot.innerHTML='<div class="dialog-backdrop"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><h2 id="dialog-title">Save musical session</h2><p>Keep this arrangement, its musician settings and mixer balance as your own snapshot.</p><label class="field" for="snapshot-name"><span class="field-label">Session name</span><input type="text" id="snapshot-name" maxlength="100" value="'+e(s.sessionName)+'" autocomplete="off"></label><div class="dialog-actions">'+button('Cancel',{action:'close-dialog'})+button('Save session',{action:'confirm-save',className:'primary'})+'</div></section></div>';const input=document.getElementById('snapshot-name');input.focus();input.select();}
-  function closeDialog(){dialogRoot.innerHTML='';dialogKind=null;if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true});else root.querySelector('[data-action="save-session"]')?.focus({preventScroll:true});}
+  function saveDialog(){lastFocus=document.activeElement;dialogKind='save';const s=store.getState();dialogRoot.innerHTML='<div class="dialog-backdrop"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><h2 id="dialog-title">Save musical session</h2><p>Keep this arrangement, its musician settings and mixer balance as your own snapshot. Hosted plug-in states are saved in the native host project.</p><label class="field" for="snapshot-name"><span class="field-label">Session name</span><input type="text" id="snapshot-name" maxlength="100" value="'+e(s.sessionName)+'" autocomplete="off"></label><div class="dialog-actions">'+button('Cancel',{action:'close-dialog'})+button('Save session',{action:'confirm-save',className:'primary'})+'</div></section></div>';const input=document.getElementById('snapshot-name');input.focus();input.select();}
+  function closeDialog(){const pluginMusician=pluginView?.musician;dialogRoot.innerHTML='';dialogKind=null;pluginView=null;if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true});else if(pluginMusician)root.querySelector('[data-action="plugin-dialog"][data-value="'+pluginMusician+'"]')?.focus({preventScroll:true});else root.querySelector('[data-action="save-session"]')?.focus({preventScroll:true});}
+  function paintPluginDialog(initialFocus=false){
+    if(dialogKind!=='plugins'||!pluginView)return;
+    const active=document.activeElement,within=dialogRoot.contains(active);
+    const focus=within?{id:active.id,action:active.dataset.action,value:active.dataset.value,bind:active.dataset.bind}:null;
+    if(within&&active.type==='search'){focus.start=active.selectionStart;focus.end=active.selectionEnd;}
+    const scroll=dialogRoot.querySelector('.plugin-catalog-list')?.scrollTop||0;
+    const bodyScroll=dialogRoot.querySelector('.plugin-dialog-body')?.scrollTop||0;
+    dialogRoot.innerHTML=A.renderPluginDialog(store.getState(),pluginView);
+    dialogRoot.querySelector('.plugin-catalog-list').scrollTop=scroll;
+    dialogRoot.querySelector('.plugin-dialog-body').scrollTop=bodyScroll;
+    let target;
+    if(focus){target=[...dialogRoot.querySelectorAll('button,input,select')].find(el=>!el.disabled&&(focus.bind?el.dataset.bind===focus.bind:focus.id?el.id===focus.id:el.dataset.action===focus.action&&el.dataset.value===focus.value));}
+    if(initialFocus)target=dialogRoot.querySelector('#plugin-search:not(:disabled)')||dialogRoot.querySelector('#plugin-close');
+    if(!target&&within)target=dialogRoot.querySelector('#plugin-close');
+    if(target){target.focus({preventScroll:true});if(focus?.start!=null&&target.setSelectionRange)target.setSelectionRange(focus.start,focus.end);}
+  }
+  function pluginDialog(id){
+    if(!A.MUSICIANS.some(m=>m.id===id))return;
+    lastFocus=document.activeElement;dialogKind='plugins';pluginView={musician:id,query:'',format:'all',selectedId:''};
+    paintPluginDialog(true);
+    if(A.plugins.isAvailable())A.plugins.request('host-plugins-refresh');
+  }
+  function pluginCommand(action,payload){const result=A.plugins.request(action,payload);if(!result.sent)toast(result.message);}
   function resetDialog(){lastFocus=document.activeElement;dialogKind='reset';dialogRoot.innerHTML='<div class="dialog-backdrop"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><h2 id="dialog-title">Reset the current session?</h2><p>Return to the first arrangement. Save a snapshot first if you want to keep your current changes.</p><div class="dialog-actions">'+button('Cancel',{action:'close-dialog'})+button('Reset session',{action:'confirm-reset',className:'primary'})+'</div></section></div>';dialogRoot.querySelector('button').focus();}
   function exportState(){if(A.nativeHost){A.nativeHost.exportFile('ARRANGIA-session.json',new TextEncoder().encode(store.serialize()));return;}const blob=new Blob([store.serialize()],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='ARRANGIA-session.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);toast('Session exported.');}
   function exportMIDI(){
@@ -171,6 +197,15 @@
     regenerate(value){const s=store.getState(),id=value||s.selectedMusician;if(s.musicians[id]?.freeze){toast('Unfreeze this musician before regenerating its part.');return;}store.generate({variation:true,musician:id});toast((A.MUSICIANS.find(x=>x.id===id)?.name||'Musician')+' pattern regenerated.');},
     'select-musician'(id){set('selectedMusician',id);},
     'edit-musician'(id){batch(()=>{set('selectedMusician',id);set('activeTab','band');});},
+    'plugin-dialog':pluginDialog,
+    'plugin-select'(id){if(!pluginView)return;pluginView.selectedId=id;paintPluginDialog();},
+    'plugin-refresh'(){pluginCommand('host-plugins-refresh');},
+    'plugin-scan'(){pluginCommand('host-plugins-scan');},
+    'plugin-browse'(id){pluginCommand('host-plugin-browse',{musician:id});},
+    'plugin-load'(id){if(pluginView)pluginCommand('host-plugin-load',{musician:id,pluginId:pluginView.selectedId});},
+    'plugin-editor'(id){pluginCommand('host-plugin-editor',{musician:id});},
+    'plugin-remove'(id){pluginCommand('host-plugin-remove',{musician:id});},
+    'plugin-bypass'(id){pluginCommand('host-plugin-bypass',{musician:id,bypassed:!A.plugins.getSlot(id).bypassed});},
     'select-style'(id){store.applyStyle(id);toast(currentStyle(store.getState()).name+' selected.');},
     'favorite-style'(id){const list=store.getState().favoriteStyles||[];set('favoriteStyles',favorite(list,id)?list.filter(x=>x!==id):[...list,id]);},
     'filter-favorite-styles'(prefix){setUI(prefix+'Favorites',!ui[prefix+'Favorites']);},
@@ -209,8 +244,17 @@
       set(path,input.type==='number'?num(input.value):input.value);
     }catch(error){toast(error.message||'Unable to change this value.');render();}
   });
+  dialogRoot.addEventListener('input',event=>{if(dialogKind==='plugins'&&event.target.id==='plugin-search'){pluginView.query=event.target.value;paintPluginDialog();}});
+  dialogRoot.addEventListener('change',event=>{
+    if(dialogKind!=='plugins')return;
+    const input=event.target;
+    if(input.id==='plugin-format'){pluginView.format=input.value;paintPluginDialog();}
+    if(input.dataset.pluginRoute===pluginView.musician){
+      set('musicians.'+pluginView.musician+'.source',input.value);
+    }
+  });
   document.addEventListener('keydown',event=>{
-    if(dialogKind){if(event.key==='Escape'){event.preventDefault();closeDialog();return;}if(event.key==='Enter'&&dialogKind==='save'&&event.target.id==='snapshot-name'){event.preventDefault();actions['confirm-save']();return;}if(event.key==='Tab'){const elements=[...dialogRoot.querySelectorAll('button,input,select,[tabindex="0"]')];const first=elements[0],last=elements[elements.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}return;}
+    if(dialogKind){if(event.key==='Escape'){event.preventDefault();closeDialog();return;}if(event.key==='Enter'&&dialogKind==='save'&&event.target.id==='snapshot-name'){event.preventDefault();actions['confirm-save']();return;}if(event.key==='Tab'){const elements=[...dialogRoot.querySelectorAll('button,input,select,[tabindex="0"]')].filter(el=>!el.matches(':disabled'));const first=elements[0],last=elements[elements.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}return;}
     if(event.target.id==='chord-input'&&event.key==='Enter'){event.preventDefault();applyChord();return;}
     if(event.target.getAttribute('role')==='tab'){
       const i=A.TABS.indexOf(event.target.dataset.value);let n;
@@ -220,7 +264,12 @@
     if(event.target.matches('input[type=range][data-skew]')&&['ArrowUp','ArrowDown','ArrowRight','ArrowLeft','Home','End'].includes(event.key)){event.preventDefault();const input=event.target,min=Number(input.dataset.paramMin),max=Number(input.dataset.paramMax),increment=Number(input.dataset.paramStep);let value=Number(read(store.getState(),input.dataset.bind));if(event.key==='Home')value=min;else if(event.key==='End')value=max;else value+=['ArrowUp','ArrowRight'].includes(event.key)?increment:-increment;set(input.dataset.bind,Number(Math.max(min,Math.min(max,value)).toFixed(6)));return;}
     const step=event.target.closest('[data-action="step"]');if(step&&['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();const[lane,index]=step.dataset.value.split(':');const value=store.getState().patterns[lane][Number(index)];set('patterns.'+lane+'.'+index,Math.max(0,Math.min(127,value+(event.key==='ArrowUp'?8:-8))));}
   });
-  store.subscribe(()=>{if(!suppressRender)render();});
+  store.subscribe(()=>{if(!suppressRender){render();paintPluginDialog();}});
+  A.plugins.subscribe(snapshot=>{
+    if(snapshot.error&&snapshot.error!==lastPluginError)toast(snapshot.error);
+    lastPluginError=snapshot.error;
+    render();paintPluginDialog();
+  });
   // The host and the preview use the same display path; meters measure audio.
   A.updateTelemetry=(values={})=>{
     const {left=0,right=0,playing=false,clip=false,activity={},barIndex=0,step=0}=values;

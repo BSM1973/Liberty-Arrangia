@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "NativeSession.h"
 #include "ArrangiaAssets.h"
 
 #include <algorithm>
@@ -439,6 +440,57 @@ void checkStateRoundTrip()
     require(getParameter(original, "musicians.piano.maxNote") == 120.0f, "The paired maximum note was lost when the UI swapped the note range.");
 }
 
+void checkHostedScoreMeter()
+{
+    auto score = juce::JSON::parse (juce::String::fromUTF8 (ArrangiaAssets::default_session_json,
+        ArrangiaAssets::default_session_jsonSize))["score"].clone();
+    juce::String error;
+    const auto original = arrangia_native::compileScore (score, error);
+    require(original != nullptr, "The embedded native score is invalid.");
+    for (const auto& pair : { std::pair<int, int>{4, 4}, {3, 4}, {6, 8}, {7, 8}, {5, 4} })
+    {
+        auto candidate = score.clone();
+        for (auto& bar : *candidate["bars"].getArray())
+            bar.getDynamicObject()->setProperty("events", juce::Array<juce::var>());
+        auto* signature = new juce::DynamicObject();
+        signature->setProperty("numerator", pair.first); signature->setProperty("denominator", pair.second);
+        candidate.getDynamicObject()->setProperty("timeSignature", juce::var(signature));
+        candidate.getDynamicObject()->setProperty("beatsPerBar", pair.first * 4.0 / pair.second);
+        const auto compiled = arrangia_native::compileScore(candidate, error);
+        require(compiled && compiled->numerator == pair.first && compiled->denominator == pair.second,
+                "A hosted instrument would receive an incorrect time signature.");
+        candidate.getDynamicObject()->setProperty("beatsPerBar", 0.25);
+        require(!arrangia_native::compileScore(candidate, error), "A meter with an inconsistent bar length was accepted.");
+    }
+    score.getDynamicObject()->removeProperty("timeSignature");
+    const auto legacy = arrangia_native::compileScore(score, error);
+    require(legacy && legacy->beatsPerBar == original->beatsPerBar, "Legacy 0.3.1 scores no longer restore.");
+
+    ArrangiaAudioProcessor processor;
+    juce::MemoryBlock stateBytes;
+    processor.getStateInformation(stateBytes);
+    auto xml = juce::AudioProcessor::getXmlFromBinary(stateBytes.getData(), static_cast<int>(stateBytes.getSize()));
+    auto tree = juce::ValueTree::fromXml(*xml);
+    auto envelope = juce::JSON::parse(tree.getProperty("arrangiaSession").toString());
+    envelope["state"].getDynamicObject()->setProperty("meter", "6/8");
+    auto legacyScore = envelope["score"];
+    legacyScore.getDynamicObject()->removeProperty("timeSignature");
+    legacyScore.getDynamicObject()->setProperty("beatsPerBar", 3.0);
+    for (auto& bar : *legacyScore["bars"].getArray())
+        bar.getDynamicObject()->setProperty("events", juce::Array<juce::var>());
+    tree.removeProperty("arrangiaHostedInstruments", nullptr);
+    tree.setProperty("arrangiaSession", juce::JSON::toString(envelope, true), nullptr);
+    juce::AudioProcessor::copyXmlToBinary(*tree.createXml(), stateBytes);
+    processor.setStateInformation(stateBytes.getData(), static_cast<int>(stateBytes.getSize()));
+    processor.getStateInformation(stateBytes);
+    xml = juce::AudioProcessor::getXmlFromBinary(stateBytes.getData(), static_cast<int>(stateBytes.getSize()));
+    tree = juce::ValueTree::fromXml(*xml);
+    const auto restoredScore = juce::JSON::parse(tree.getProperty("arrangiaSession").toString())["score"];
+    require(static_cast<int>(restoredScore["timeSignature"]["numerator"]) == 6
+        && static_cast<int>(restoredScore["timeSignature"]["denominator"]) == 8,
+        "A legacy 6/8 session was incorrectly restored as 3/4.");
+}
+
 } // namespace
 
 int main()
@@ -451,7 +503,8 @@ int main()
         { "MIDI-only parameter edits preserve a held internal piano chord", checkMidiOnlyEditsKeepAudio },
         { "Audio reconfiguration and Reset clean up external notes, synth voices and effects", checkMidiCleanupAfterReprepare },
         { "Host PPQ seeks select the correct musical bar", checkHostPpqSeek },
-        { "Native state serialization restores parameters, arrangement and routing", checkStateRoundTrip }
+        { "Native state serialization restores parameters, arrangement and routing", checkStateRoundTrip },
+        { "Hosted transport preserves compound meter and accepts legacy scores", checkHostedScoreMeter }
     };
     int failures = 0;
     for (const auto& check : checks) {

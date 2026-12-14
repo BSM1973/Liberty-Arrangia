@@ -114,6 +114,22 @@ Si Chromium est déjà installé, son chemin peut être fourni dans la variable 
 
 ## Connexion au plugin
 
+### Instruments externes — 0.4.0
+
+Chaque musicien possède un bouton **Plugin…** qui ouvre le choix des instruments
+installés. Le moteur natif peut héberger un **VST3** par musicien sur Mac et
+Windows, et un **Audio Unit** sur Mac. Le signal du plugin rejoint le fader, la
+balance, les départs d’effets et le master d’ARRANGIA. Le bouton **Open editor**
+ouvre l’interface de l’instrument chargé. Un emplacement vide conserve la
+synthèse interne ; un plugin absent, en chargement ou contourné reste silencieux.
+Le retour à la synthèse se fait explicitement avec **Use internal instrument**.
+
+Les états complets des instruments sont sauvegardés dans le projet natif du DAW.
+Les exports JSON et les snapshots d’arrangement restent des données musicales
+portables et n’embarquent pas ces états binaires. Le navigateur HTML ne charge
+pas de plugins natifs. Voir [le guide des instruments externes](docs/EXTERNAL-INSTRUMENTS.md)
+pour le chargement, le routage, la sauvegarde et les limites de compatibilité.
+
 L’interface expose `window.Arrangia.store` et `window.Arrangia.connectEngine(adapter)`. Le moteur peut recevoir les commandes de l’UI et renvoyer son état validé, sans dépendance à une technologie de WebView particulière.
 
 Le contrat et l’intégration JUCE sont décrits dans [le guide d’intégration](docs/INTEGRATION.md). Lorsqu’un adaptateur hôte est connecté, la préécoute Web Audio s’arrête. Le bouton affiche **DAW** dans le plugin et reste disponible pour le transport C++ de l’application autonome. Les tests natifs vérifient le véritable processeur sans éditeur ; depuis 0.3.1, ils chargent aussi le bundle VST3 dans un hôte indépendant et ouvrent l’interface dans WKWebView ou WebView2. macOS exécute également `auval` sur l’Audio Unit construit. Ces contrôles ne remplacent pas un essai du projet dans chaque DAW et sur un poste physique.

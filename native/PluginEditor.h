@@ -25,6 +25,8 @@ private:
     void reportError (const juce::String&);
     void exportFile (const juce::var&);
     void importSession();
+    void sendPlugins();
+    void browsePlugin (int musician);
     void timerCallback() override;
 
     ArrangiaAudioProcessor& processor;
@@ -32,6 +34,7 @@ private:
     std::unique_ptr<juce::FileChooser> fileChooser;
     juce::Label unavailable;
     std::uint64_t lastRevision = 0;
+    std::uint64_t lastPluginRevision = 0;
     juce::int64 acknowledgedRevision = 0;
     bool pageReady = false;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ArrangiaAudioProcessorEditor)

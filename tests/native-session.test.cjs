@@ -35,6 +35,8 @@ test('native score uses quarter-note units with valid bounds at every supported 
     state.meter = meter; state.bpm = 300;
     const score = A.compileNativeScore(state);
     assert.ok(Math.abs(score.beatsPerBar - beats) < 1e-10);
+    const [numerator, denominator] = meter.split('/').map(Number);
+    assert.deepEqual(score.timeSignature, { numerator, denominator }, 'hosted instruments must distinguish 6/8 from 3/4');
     for (const bar of score.bars) for (const event of bar.events) {
       assert.ok(event.beat >= 0 && event.beat < beats);
       assert.ok(event.duration > 0 && event.beat + event.duration <= beats + 1e-10);
@@ -67,7 +69,7 @@ test('JUCE bridge restores native state, rejects stale echoes and sends score ch
       addEventListener: (name, listener) => { listeners.set(name, listener); }
     } }
   });
-  for (const name of ['data', 'model', 'score', 'native-session']) {
+  for (const name of ['data', 'model', 'score', 'native-session', 'plugins']) {
     vm.runInContext(fs.readFileSync(path.resolve(__dirname, '../src/' + name + '.js'), 'utf8'), context);
   }
   const api = context.Arrangia;
@@ -85,7 +87,15 @@ test('JUCE bridge restores native state, rejects stale echoes and sends score ch
   const nativeState = api.store.getState(); nativeState.sessionName = 'DAW saved session'; nativeState.master.volume = -8;
   listeners.get('arrangia:host-state')({ state: nativeState, ack: 0 });
   assert.equal(api.store.getState().sessionName, 'DAW saved session');
-  assert.equal(commands.length, 1, 'host restore must not echo a state command');
+  assert.equal(commands.length, 2);
+  assert.equal(commands.at(-1).value.action, 'host-plugins-refresh', 'initial restore requests native plug-in capabilities');
+  assert.equal(commands.at(-1).value.state, undefined, 'host restore must not echo a state command');
+  listeners.get('arrangia:plugins')({ supported: true, formats: ['VST3'], catalog: [], scanning: false,
+    slots: { piano: { status: 'ready', name: 'Native test instrument', format: 'VST3', hasEditor: true } } });
+  assert.equal(api.plugins.getSlot('piano').name, 'Native test instrument');
+  assert.equal(api.plugins.request('host-plugin-editor', { musician: 'piano' }).sent, true);
+  assert.equal(commands.at(-1).value.action, 'host-plugin-editor');
+  assert.equal(commands.at(-1).value.state, undefined, 'rack commands must never overwrite the arrangement');
   api.store.set('master.volume', -9);
   assert.equal(commands.at(-1).value.score, undefined, 'mixing stays a lightweight live parameter command');
   const revision = commands.at(-1).value.uiRevision;

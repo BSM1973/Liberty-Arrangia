@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <memory>
 
+namespace arrangia { class HostedInstrumentRack; }
+
 class ArrangiaAudioProcessor final : public juce::AudioProcessor,
                                     private juce::AudioProcessorValueTreeState::Listener
 {
@@ -43,6 +45,9 @@ public:
     void setPreviewPlaying (bool);
     bool isPreviewPlaying() const noexcept;
     bool isStandalone() const noexcept;
+    arrangia::HostedInstrumentRack& hostedInstruments() noexcept;
+    const arrangia::HostedInstrumentRack& hostedInstruments() const noexcept;
+    void activateLocalMusician (int musician);
 
     juce::AudioProcessorValueTreeState parameters;
 

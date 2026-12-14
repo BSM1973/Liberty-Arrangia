@@ -18,7 +18,8 @@
     play:'<path d="m8 4 12 8-12 8Z"/>',
     stop:'<path d="M5 5h14v14H5Z"/>',
     download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',
-    upload:'<path d="M12 16V4m-5 5 5-5 5 5M4 16v5h16v-5"/>'
+    upload:'<path d="M12 16V4m-5 5 5-5 5 5M4 16v5h16v-5"/>',
+    plugin:'<path d="M8 3v5m8-5v5M6 8h12v5a6 6 0 0 1-12 0V8Zm6 11v3"/>'
   };
   A.icon = (name, className = '') => '<svg class="icon '+e(className)+'" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(paths[name] || paths.chevronDown)+'</svg>';
   A.button = (label, options = {}) => {

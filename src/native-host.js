@@ -11,6 +11,7 @@
   let scoreKey = null;
   let uiRevision = 0;
   let ready = false;
+  let pluginsRequested = false;
   const interfaceRoot = global.document && global.document.getElementById('arrangia');
   if (interfaceRoot) {
     interfaceRoot.inert = true;
@@ -22,7 +23,7 @@
   function send(command) {
     // Never let the temporary First Session overwrite a restored DAW project
     // while the first asynchronous native response is still in flight.
-    if (!ready && command.action !== 'request-state') return;
+    if (!ready && command.action !== 'request-state') return false;
     const outgoing = { ...command };
     if (outgoing.state) {
       const key = A.nativeScoreKey(outgoing.state);
@@ -33,11 +34,12 @@
       outgoing.uiRevision = ++uiRevision;
     }
     backend.emitEvent('arrangia:command', outgoing);
+    return true;
   }
 
   A.nativeHost = {
     standalone: config.standalone === true,
-    send(action, payload = null) { send({ action, payload, version: 1, source: 'ui' }); },
+    send(action, payload = null) { return send({ action, payload, version: 1, source: 'ui' }); },
     exportFile(filename, bytes) {
       let binary = '';
       for (let offset = 0; offset < bytes.length; offset += 16384) {
@@ -62,9 +64,14 @@
         interfaceRoot.removeAttribute('aria-busy');
         interfaceRoot.style.pointerEvents = '';
       }
+      if (!pluginsRequested) {
+        pluginsRequested = true;
+        A.nativeHost.send('host-plugins-refresh');
+      }
     } catch (error) { A.notify('Unable to restore the native session: ' + error.message); }
   });
   backend.addEventListener('arrangia:telemetry', values => A.updateTelemetry(values || {}));
+  backend.addEventListener('arrangia:plugins', values => A.plugins?.update(values));
   backend.addEventListener('arrangia:host-error', result => A.notify(result.message || 'The native operation could not be completed.'));
   backend.addEventListener('arrangia:file-saved', () => A.notify('File saved.'));
   backend.addEventListener('arrangia:import-session', result => {

@@ -16,6 +16,8 @@ constexpr int tableStride = tableSize + 1;
 constexpr int tableBands = 4;
 constexpr int toneCount = 6;
 constexpr float previewCalibration = 4.0f;
+constexpr float stereoBalanceScale = 1.4142135623730950488f;
+constexpr std::size_t internalLatencyStride = kMaxInternalLatencySamples + 1;
 constexpr int polyphony[kMusicianCount] = {28, 8, 32, 32, 20, 8};
 
 float bounded(float value, float low, float high, float fallback) noexcept {
@@ -130,6 +132,9 @@ struct Synth::Impl {
     std::array<float, tableStride> sine{};
     std::array<ChannelMix, kMusicianCount> targetChannels{}, channels{};
     std::array<float, kMusicianCount> channelFilter1{}, channelFilter2{};
+    std::vector<float> internalLatencyHistory;
+    std::size_t internalLatencyPosition = 0;
+    int internalLatency = 0;
     std::array<DelayLine, 4> reverbLeft{}, reverbRight{};
     std::array<DelayLine, 2> allpassLeft{}, allpassRight{};
     std::vector<float> delayLeft, delayRight, chorusLeft, chorusRight;
@@ -214,6 +219,7 @@ struct Synth::Impl {
         delayRight.assign(delayLeft.size(), 0);
         chorusLeft.assign(static_cast<std::size_t>(std::ceil(rate * .05)) + 4, 0);
         chorusRight.assign(chorusLeft.size(), 0);
+        internalLatencyHistory.assign(internalLatencyStride * kMusicianCount, 0);
         prepared = true;
         setParameters(parameters);
         reset();
@@ -236,13 +242,21 @@ struct Synth::Impl {
         for (auto& voice : voices) if (musician == -1 || voice.musician == musician) voice.active = false;
         if (musician == -1) {
             clearEffects(); channelFilter1.fill(0); channelFilter2.fill(0); meters = {};
+            std::fill(internalLatencyHistory.begin(), internalLatencyHistory.end(), 0);
+            internalLatencyPosition = 0;
         } else {
             channelFilter1[static_cast<std::size_t>(musician)] = 0;
             channelFilter2[static_cast<std::size_t>(musician)] = 0;
+            if (!internalLatencyHistory.empty()) {
+                const auto begin = internalLatencyHistory.begin() + static_cast<std::ptrdiff_t>(musician) * static_cast<std::ptrdiff_t>(internalLatencyStride);
+                std::fill(begin, begin + static_cast<std::ptrdiff_t>(internalLatencyStride), 0);
+            }
         }
     }
     void reset() noexcept {
         voices.fill(Voice{}); clearEffects(); channelFilter1.fill(0); channelFilter2.fill(0);
+        std::fill(internalLatencyHistory.begin(), internalLatencyHistory.end(), 0);
+        internalLatencyPosition = 0;
         serial = 0; chorusPhaseLeft = 0; chorusPhaseRight = .25f; rotaryPhase = 0;
         channels = targetChannels;
         currentGain = targetGain; currentWidth = targetWidth; currentTone = targetTone;
@@ -504,7 +518,9 @@ struct Synth::Impl {
         return buffer[index] + fraction * (buffer[next] - buffer[index]);
     }
 
-    void render(float* left, float* right, int count) noexcept {
+    void render(float* left, float* right, int count,
+                const std::array<const float*, kMusicianCount>* externalLeft = nullptr,
+                const std::array<const float*, kMusicianCount>* externalRight = nullptr) noexcept {
         if (!left || !right || count <= 0) return;
         meters = {};
         if (!prepared || !parameters.master.bandEnabled) return;
@@ -512,6 +528,13 @@ struct Synth::Impl {
         for (int frame = 0; frame < count; ++frame) {
             std::array<float, kMusicianCount> parts{};
             for (auto& voice : voices) if (voice.active) parts[static_cast<std::size_t>(voice.musician)] += processVoice(voice);
+            const auto delayedPosition = (internalLatencyPosition + internalLatencyStride - static_cast<std::size_t>(internalLatency)) % internalLatencyStride;
+            for (std::size_t id = 0; id < parts.size(); ++id) {
+                auto* history = internalLatencyHistory.data() + id * internalLatencyStride;
+                history[internalLatencyPosition] = parts[id];
+                if (internalLatency != 0) parts[id] = history[delayedPosition];
+            }
+            if (++internalLatencyPosition == internalLatencyStride) internalLatencyPosition = 0;
             float dryLeft = 0, dryRight = 0, sendReverbLeft = 0, sendReverbRight = 0, sendDelayLeft = 0, sendDelayRight = 0;
             for (std::size_t id = 0; id < channels.size(); ++id) {
                 auto& mix = channels[id]; const auto& target = targetChannels[id];
@@ -520,11 +543,23 @@ struct Synth::Impl {
                 channelFilter1[id] = zap(channelFilter1[id] + mix.tone * (parts[id] - channelFilter1[id]));
                 channelFilter2[id] = zap(channelFilter2[id] + mix.tone * (channelFilter1[id] - channelFilter2[id]));
                 const float sample = channelFilter2[id] * mix.level;
-                const float l = sample * mix.left, r = sample * mix.right;
+                float l = sample * mix.left, r = sample * mix.right;
+                float activity = std::abs(sample) * previewCalibration;
+                if (externalLeft != nullptr && externalRight != nullptr && parameters.musicians[id].enabled && parameters.musicians[id].level > 0) {
+                    // This bus's existing calibration remains after the FX. Put
+                    // hosted audio in the reciprocal units, so its dry signal
+                    // and effect returns receive unity calibration, not x4.
+                    const float rawL = (*externalLeft)[id] != nullptr ? (*externalLeft)[id][frame] : 0;
+                    const float rawR = (*externalRight)[id] != nullptr ? (*externalRight)[id][frame] : 0;
+                    const float hostedL = bounded(rawL, -64, 64, 0) * mix.level * std::min(1.0f, mix.left * stereoBalanceScale);
+                    const float hostedR = bounded(rawR, -64, 64, 0) * mix.level * std::min(1.0f, mix.right * stereoBalanceScale);
+                    l += hostedL / previewCalibration; r += hostedR / previewCalibration;
+                    activity += std::max(std::abs(hostedL), std::abs(hostedR));
+                }
                 dryLeft += l; dryRight += r;
                 sendReverbLeft += l * mix.reverb; sendReverbRight += r * mix.reverb;
                 sendDelayLeft += l * mix.delay; sendDelayRight += r * mix.delay;
-                meters.activity[id] = std::max(meters.activity[id], std::min(1.0f, std::abs(sample) * previewCalibration));
+                meters.activity[id] = std::max(meters.activity[id], std::min(1.0f, activity));
             }
             currentGain += smoothing * (targetGain - currentGain); currentWidth += smoothing * (targetWidth - currentWidth); currentTone += smoothing * (targetTone - currentTone);
             currentReverb += smoothing * (targetReverb - currentReverb); currentDelay += smoothing * (targetDelay - currentDelay);
@@ -600,6 +635,15 @@ void Synth::noteOn(int musician, int note, float velocity) noexcept { impl_->not
 void Synth::noteOff(int musician, int note) noexcept { impl_->noteOff(musician, note); }
 void Synth::allNotesOff(int musician) noexcept { impl_->allNotesOff(musician); }
 void Synth::render(float* left, float* right, int count) noexcept { impl_->render(left, right, count); }
+void Synth::renderWithExternal(float* left, float* right, int count,
+                              const std::array<const float*, kMusicianCount>& externalLeft,
+                              const std::array<const float*, kMusicianCount>& externalRight) noexcept {
+    const bool present = std::any_of(externalLeft.begin(), externalLeft.end(), [](const float* value) { return value != nullptr; })
+                      || std::any_of(externalRight.begin(), externalRight.end(), [](const float* value) { return value != nullptr; });
+    impl_->render(left, right, count, present ? &externalLeft : nullptr, present ? &externalRight : nullptr);
+}
+void Synth::setInternalLatencySamples(int count) noexcept { impl_->internalLatency = std::max(0, std::min(kMaxInternalLatencySamples, count)); }
+int Synth::internalLatencySamples() const noexcept { return impl_->internalLatency; }
 SynthDiagnostics Synth::diagnostics() const noexcept { return impl_->meters; }
 bool Synth::isPrepared() const noexcept { return impl_->prepared; }
 double Synth::sampleRate() const noexcept { return impl_->prepared ? impl_->rate : 0; }

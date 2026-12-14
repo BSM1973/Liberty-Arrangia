@@ -100,6 +100,7 @@ return {
   sessionName:state.sessionName, sessionLabel:session?.selectedOptions?.[0]?.textContent,
   master:state.master.volume,transpose:state.transpose,seed:state.seed,
   selectedMusician:state.selectedMusician,activeTab:state.activeTab,
+  pluginHost:A.plugins?.getState(),pluginSlotButtons:document.querySelectorAll('.musician-card [data-action="plugin-dialog"]').length,
   viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},
   fontsLoaded:!document.fonts || document.fonts.status==='loaded',
   userAgent:navigator.userAgent,url:location.href,
@@ -199,7 +200,7 @@ public:
     }
 
 private:
-    enum class Stage { handshake, mutate, awaitMutation, awaitHostAutomation, selectLayout, inspectLayout, writeStaleCache, close, reopen, reopenHandshake, done };
+    enum class Stage { handshake, mutate, awaitMutation, awaitHostAutomation, pluginDialog, selectLayout, inspectLayout, writeStaleCache, close, reopen, reopenHandshake, done };
 
     void log (const juce::String& message)
     {
@@ -346,6 +347,13 @@ private:
     bool checkSnapshot (const juce::var& value, bool reopening)
     {
         if (! static_cast<bool> (value["ready"])) return false;
+        if (! static_cast<bool> (value["pluginHost"]["received"])) return false;
+        if (! static_cast<bool> (value["pluginHost"]["supported"]) || static_cast<int> (value["pluginSlotButtons"]) != 6
+            || ! value["pluginHost"]["slots"].isObject())
+        { fail ("The native editor did not expose the real six-slot instrument host."); return false; }
+        for (const auto* id : { "drums", "bass", "piano", "guitar", "organ", "lead" })
+            if (value["pluginHost"]["slots"][id]["status"].toString() != "empty")
+            { fail ("A fresh native test instance unexpectedly contains a hosted instrument."); return false; }
         const auto* actualTabs = value["tabs"].getArray();
         if (actualTabs == nullptr || actualTabs->size() != 8 || static_cast<int> (value["disabledTabs"]) != 0)
         { fail ("The restored native UI must expose eight enabled tabs."); return false; }
@@ -436,6 +444,24 @@ return {transpose:Arrangia.store.getState().transpose,seed:Arrangia.store.getSta
                         if (static_cast<int> (value["transpose"]) != -5 || static_cast<int> (value["seed"]) != 2027)
                         { fail ("A stale native echo overwrote newer DOM edits."); return; }
                         record ("Native automation returns through the production WebView bridge", value);
+                        setStage (Stage::pluginDialog, "hosted instrument chooser in the real native WebView");
+                    });
+                    break;
+                case Stage::pluginDialog:
+                    evaluate (R"JS(
+const button=document.querySelector('.musician-card [data-action="plugin-dialog"][data-value="piano"]');
+if(!button||button.disabled)throw new Error('Piano plug-in chooser unavailable');
+button.click();
+const dialog=document.querySelector('.plugin-dialog');
+if(!dialog)throw new Error('Native plug-in chooser did not open');
+const state=Arrangia.plugins.getState();
+if(!state.received||!state.supported||!state.formats.includes('VST3'))throw new Error('Native plug-in host capabilities missing');
+const result={formats:state.formats,slots:Object.keys(state.slots),title:dialog.querySelector('h2')?.textContent};
+dialog.querySelector('[data-action="close-dialog"]').click();
+return result;
+)JS", [this] (const juce::var& value)
+                    {
+                        record ("Six instrument slots and plug-in chooser use the real native capability response", value);
                         layoutIndex = 0;
                         setStage (Stage::selectLayout, "eight-tab layout checks at the reported native desktop size");
                     });

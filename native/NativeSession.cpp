@@ -179,6 +179,24 @@ std::unique_ptr<NativeScore> compileScore (const juce::var& input, juce::String&
         return fail ("The native score has invalid timing or bar count.");
     auto result = std::make_unique<NativeScore>();
     result->beatsPerBar = beats;
+    if (input.hasProperty ("timeSignature"))
+    {
+        const auto numerator = static_cast<double> (input["timeSignature"]["numerator"]);
+        const auto denominator = static_cast<double> (input["timeSignature"]["denominator"]);
+        if (! std::isfinite (numerator) || ! std::isfinite (denominator)
+            || numerator < 1.0 || numerator > 64.0 || numerator != std::floor (numerator)
+            || (denominator != 2.0 && denominator != 4.0 && denominator != 8.0 && denominator != 16.0)
+            || std::abs (numerator * 4.0 / denominator - beats) > 0.000001)
+            return fail ("The native score time signature does not match its bar length.");
+        result->numerator = static_cast<int> (numerator);
+        result->denominator = static_cast<int> (denominator);
+    }
+    else
+    {
+        // Legacy scores did not carry their meter. Preserve their exact length.
+        result->denominator = beats == std::floor (beats) ? 4 : 16;
+        result->numerator = static_cast<int> (std::lround (beats * result->denominator / 4.0));
+    }
     result->numBars = bars->size();
     result->totalBeats = beats * static_cast<double> (bars->size());
     int noteCount = 0;
