@@ -26,7 +26,11 @@ juce::WebBrowserComponent::Options ArrangiaAudioProcessorEditor::makeBrowserOpti
 {
     auto* info = new juce::DynamicObject();
     info->setProperty ("standalone", processor.isStandalone());
-    info->setProperty ("version", "0.3.0");
+   #ifdef JucePlugin_VersionString
+    info->setProperty ("version", JucePlugin_VersionString);
+   #else
+    info->setProperty ("version", "development");
+   #endif
     auto options = juce::WebBrowserComponent::Options()
         .withNativeIntegrationEnabled()
         .withKeepPageLoadedWhenBrowserIsHidden()

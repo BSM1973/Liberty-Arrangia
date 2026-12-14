@@ -116,7 +116,7 @@ Si Chromium est déjà installé, son chemin peut être fourni dans la variable 
 
 L’interface expose `window.Arrangia.store` et `window.Arrangia.connectEngine(adapter)`. Le moteur peut recevoir les commandes de l’UI et renvoyer son état validé, sans dépendance à une technologie de WebView particulière.
 
-Le contrat et l’intégration JUCE sont décrits dans [le guide d’intégration](docs/INTEGRATION.md). Lorsqu’un adaptateur hôte est connecté, la préécoute Web Audio s’arrête. Le bouton affiche **DAW** dans le plugin et reste disponible pour le transport C++ de l’application autonome. Les tests natifs vérifient le véritable processeur sans éditeur ; macOS exécute aussi `auval` sur l’Audio Unit construit. Ces contrôles ne remplacent pas un essai du projet dans chaque DAW et sur un poste physique.
+Le contrat et l’intégration JUCE sont décrits dans [le guide d’intégration](docs/INTEGRATION.md). Lorsqu’un adaptateur hôte est connecté, la préécoute Web Audio s’arrête. Le bouton affiche **DAW** dans le plugin et reste disponible pour le transport C++ de l’application autonome. Les tests natifs vérifient le véritable processeur sans éditeur ; depuis 0.3.1, ils chargent aussi le bundle VST3 dans un hôte indépendant et ouvrent l’interface dans WKWebView ou WebView2. macOS exécute également `auval` sur l’Audio Unit construit. Ces contrôles ne remplacent pas un essai du projet dans chaque DAW et sur un poste physique.
 
 ## Polices
 

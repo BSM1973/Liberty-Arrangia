@@ -1,4 +1,4 @@
-# ARRANGIA natif — version de développement 0.3.0
+# ARRANGIA natif — version de développement 0.3.1
 
 Cette version intègre l’interface ARRANGIA dans un instrument **Audio Unit, VST3 et Standalone**. Le processeur C++ synthétise les six musiciens et suit le transport de l’hôte. L’éditeur utilise les ressources HTML, JavaScript et polices embarquées dans le binaire ; aucun serveur web local ni téléchargement de l’interface n’est nécessaire.
 
@@ -101,13 +101,17 @@ Les sorties complètes se trouvent dans `build/native/ARRANGIA_artefacts/Release
 
 Le workflow compile les deux architectures macOS et Windows x64, puis exécute les tests du cœur DSP et du **véritable `ArrangiaAudioProcessor::processBlock`** : signal stéréo, transport hôte et arrêt, changement de position PPQ, automation du master, restauration d’état, routage MIDI Internal/External/Both et fonctionnement sans éditeur ouvert.
 
+Depuis la version 0.3.1, un **hôte VST3 indépendant** charge également le bundle construit. Ce contrôle traverse le wrapper distribué : découverte de l’instrument, paramètres, rendu audio, transport, automation, sortie MIDI et restauration de l’état dans une nouvelle instance. Le test ne se limite donc pas à appeler directement le processeur lié aux tests unitaires.
+
+Un second programme ouvre **l’éditeur de production dans une fenêtre native**. Il utilise WKWebView sur macOS et WebView2 sur Windows, attend la restauration effective de la session dans la page, exerce une commande de l’interface et vérifie la fermeture/réouverture ainsi que le redimensionnement. Une page qui ne termine pas son chargement fait échouer le contrôle. Ce programme nécessite une session graphique ; les tests du cœur et du processeur restent utilisables sans fenêtre.
+
 Sur macOS, il vérifie les identifiants du plist, copie l’Audio Unit construit dans le dossier utilisateur du runner, actualise le registre des composants et attend sa détection pendant 30 secondes au maximum. Il exécute ensuite :
 
 ```bash
 auval -v aumu Arng Lbms
 ```
 
-Un échec de ce contrôle fait échouer la compilation CI. Les archives de binaires sont produites après les tests ; les journaux CTest et `auval` sont conservés comme artefacts, y compris lorsqu’une vérification échoue. La CI n’effectue aucune publication de release ni déploiement sur un poste utilisateur.
+Un échec de ces contrôles fait échouer la compilation CI. Les archives de binaires sont produites après les tests ; les journaux CTest, le rapport de l’éditeur et les résultats `auval` sont conservés comme artefacts, y compris lorsqu’une vérification échoue. Une capture de l’écran natif est jointe lorsque le système l’autorise ; son absence n’est pas présentée comme une validation visuelle. Ces contrôles ne constituent pas une qualification dans chaque DAW commercial. La CI n’effectue aucune publication de release ni déploiement sur un poste utilisateur.
 
 ## Fichiers principaux
 
@@ -119,6 +123,8 @@ Un échec de ce contrôle fait échouer la compilation CI. Les archives de binai
 | `PluginEditor.h` et `.cpp` | Éditeur web embarqué et échanges avec le processeur |
 | `tests/SynthTests.cpp` | Vérification du cœur DSP |
 | `tests/ProcessorTests.cpp` | Vérification du processeur réellement lié aux plugins |
+| `tests/PluginHostTests.cpp` | Chargement et traitement du bundle VST3 dans un hôte indépendant |
+| `tests/EditorTests.cpp` | Ouverture de la WebView native, restauration, interactions et réouverture |
 | `../scripts/prepare-native.cjs` | Génération de la session et des ressources natives |
 | `../CMakeLists.txt` | Cibles AU, VST3, Standalone et tests |
 

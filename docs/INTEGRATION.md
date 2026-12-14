@@ -192,7 +192,11 @@ Le processeur borne les partitions à 64 mesures et 32 768 notes, avec 8 192 act
 
 ### Vérifications
 
-Les tests JavaScript contrôlent le modèle, la compilation des partitions, le pont de synchronisation et l’interface. Les tests C++ contrôlent le DSP portable et le véritable `processBlock` avec un hôte de test : transport, signal, automation, MIDI et rappel d’état sans éditeur. Le workflow macOS valide aussi le wrapper Audio Unit avec `auval`. La validation pratique des interfaces et du routage dans chaque DAW reste distincte de ces tests automatisés.
+Les tests JavaScript contrôlent le modèle, la compilation des partitions, le pont de synchronisation et l’interface. Les tests C++ contrôlent le DSP portable et le véritable `processBlock` avec un hôte de test : transport, signal, automation, MIDI et rappel d’état sans éditeur.
+
+Depuis 0.3.1, un hôte indépendant charge le fichier VST3 compilé et teste ces échanges à travers son wrapper. Une application GUI ouvre séparément l’éditeur de production avec la WebView du système, vérifie le premier état reçu, une modification depuis le DOM, le redimensionnement et la restauration après réouverture. Ce contrôle utilise le véritable pont JUCE ; le test navigateur du pont reste un contrôle complémentaire avec un hôte simulé.
+
+Le workflow macOS valide aussi le wrapper Audio Unit avec `auval`. La validation pratique des interfaces et du routage dans chaque DAW reste distincte de ces tests automatisés.
 
 Voir [le guide natif](../native/README.md) pour les prérequis, sorties de compilation et installations.
 

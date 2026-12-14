@@ -52,6 +52,41 @@ jobs:
         shell: pwsh
         run: |
           nuget install Microsoft.Web.WebView2 -Version 1.0.3485.44 -OutputDirectory "$env:RUNNER_TEMP/arrangia-webview2" -NonInteractive -DirectDownload
+      - name: Ensure the WebView2 Runtime is available for the real editor test
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # Microsoft documents these Runtime keys separately from the Edge browser:
+          # https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution
+          function Get-WebView2RuntimeVersion {
+            $paths = @(
+              'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}',
+              'HKCU:\Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+            )
+            foreach ($path in $paths) {
+              $pv = Get-ItemPropertyValue -Path $path -Name pv -ErrorAction SilentlyContinue
+              $parsed = $null
+              if ([version]::TryParse([string]$pv, [ref]$parsed) -and $parsed -gt [version]'0.0.0.0') {
+                return [string]$pv
+              }
+            }
+            return $null
+          }
+          $runtimeVersion = Get-WebView2RuntimeVersion
+          $installedThisRun = $false
+          if (!$runtimeVersion) {
+            $installer = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebview2Setup.exe'
+            Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $installer
+            $process = Start-Process -FilePath $installer -ArgumentList '/silent', '/install' -Wait -PassThru
+            if ($process.ExitCode -notin @(0, 3010)) { throw "WebView2 Runtime installation failed: $($process.ExitCode)" }
+            $installedThisRun = $true
+            $runtimeVersion = Get-WebView2RuntimeVersion
+          }
+          if (!$runtimeVersion) { throw 'The WebView2 Runtime is still unavailable after installation.' }
+          Write-Host "WebView2 Runtime: $runtimeVersion"
+          New-Item -ItemType Directory -Force build/native | Out-Null
+          @{ version = $runtimeVersion; installedThisRun = $installedThisRun } |
+            ConvertTo-Json | Set-Content build/native/webview2-runtime.json
       - name: Configure macOS AU VST3 and Standalone
         if: runner.os == 'macOS'
         shell: bash
@@ -70,10 +105,8 @@ jobs:
             "-DARRANGIA_JUCE_SOURCE_DIR=$env:GITHUB_WORKSPACE/qa/deps/JUCE" `
             "-DJUCE_WEBVIEW2_PACKAGE_LOCATION=$env:RUNNER_TEMP/arrangia-webview2" `
             -DBUILD_TESTING=ON
-      - name: Build native plugins and processor tests
+      - name: Build native plugins and their processor host and editor tests
         run: cmake --build build/native --config Release --parallel 2
-      - name: Test the synthesis core and the actual audio processor
-        run: ctest --test-dir build/native -C Release --output-on-failure
       - name: Ad-hoc sign the macOS development bundles
         if: runner.os == 'macOS'
         shell: bash
@@ -82,10 +115,16 @@ jobs:
           for bundle in \
             build/native/ARRANGIA_artefacts/Release/AU/ARRANGIA.component \
             build/native/ARRANGIA_artefacts/Release/VST3/ARRANGIA.vst3 \
-            build/native/ARRANGIA_artefacts/Release/Standalone/ARRANGIA.app; do
+            build/native/ARRANGIA_artefacts/Release/Standalone/ARRANGIA.app \
+            build/native/ArrangiaEditorTests_artefacts/Release/ArrangiaEditorTests.app; do
             codesign --force --sign - "$bundle"
             codesign --verify --deep --strict --verbose=2 "$bundle"
           done
+          host_binary=build/native/ArrangiaPluginHostTests_artefacts/Release/ArrangiaPluginHostTests
+          codesign --force --sign - "$host_binary"
+          codesign --verify --strict --verbose=2 "$host_binary"
+      - name: Test the DSP processor loaded VST3 bundle and real native editor
+        run: ctest --test-dir build/native -C Release --output-on-failure
       - name: Validate the built Audio Unit with auval
         if: runner.os == 'macOS'
         shell: bash
@@ -179,6 +218,9 @@ jobs:
             build/native/au-Info.plist
             build/native/au-signature.log
             build/native/au-registration.log
+            build/native/vst3-results.json
+            build/native/editor-evidence/
+            build/native/webview2-runtime.json
             build/native/CMakeFiles/CMakeConfigureLog.yaml
           if-no-files-found: warn
           retention-days: 14

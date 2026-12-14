@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(ARRANGIA VERSION 0.3.0 LANGUAGES C CXX)
+project(ARRANGIA VERSION 0.3.1 LANGUAGES C CXX)
 
 include(CTest)
 option(ARRANGIA_CORE_ONLY "Build the portable synth and its tests without JUCE" OFF)
@@ -136,4 +136,53 @@ if(BUILD_TESTING)
     target_link_libraries(ArrangiaProcessorTests PRIVATE ARRANGIA ArrangiaEmbeddedAssets)
     add_test(NAME ArrangiaProcessorTests COMMAND ArrangiaProcessorTests)
     set_tests_properties(ArrangiaProcessorTests PROPERTIES TIMEOUT 90)
+
+    # Compile a separate JUCE host. Linking ARRANGIA here would only test its
+    # shared implementation again, rather than loading the packaged VST3.
+    juce_add_console_app(ArrangiaPluginHostTests
+        PRODUCT_NAME "ArrangiaPluginHostTests"
+        COMPANY_NAME "Liberty Music Software"
+        NEEDS_CURL FALSE
+        NEEDS_WEB_BROWSER FALSE)
+    target_sources(ArrangiaPluginHostTests PRIVATE native/tests/PluginHostTests.cpp)
+    target_compile_definitions(ArrangiaPluginHostTests PRIVATE
+        JUCE_PLUGINHOST_VST3=1
+        JUCE_PLUGINHOST_VST=0
+        JUCE_PLUGINHOST_AU=0
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0)
+    target_link_libraries(ArrangiaPluginHostTests PRIVATE
+        juce::juce_audio_processors
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags)
+    add_dependencies(ArrangiaPluginHostTests ARRANGIA_VST3)
+    add_test(NAME ArrangiaPluginHostTests COMMAND ArrangiaPluginHostTests
+        --plugin "$<GENEX_EVAL:$<TARGET_PROPERTY:ARRANGIA_VST3,JUCE_PLUGIN_ARTEFACT_FILE>>"
+        --output "${CMAKE_BINARY_DIR}/vst3-results.json")
+    set_tests_properties(ArrangiaPluginHostTests PROPERTIES TIMEOUT 120)
+
+    # A real native application supplies the event loop and desktop window that
+    # WKWebView/WebView2 require. Reuse the production editor and JUCE modules.
+    juce_add_gui_app(ArrangiaEditorTests
+        PRODUCT_NAME "ArrangiaEditorTests"
+        COMPANY_NAME "Liberty Music Software"
+        BUNDLE_ID "com.libertymusicsoftware.arrangia.editor-tests"
+        NEEDS_WEB_BROWSER TRUE
+        NEEDS_WEBVIEW2 ${arrangia_needs_webview2}
+        NEEDS_CURL FALSE)
+    target_sources(ArrangiaEditorTests PRIVATE native/tests/EditorTests.cpp)
+    target_include_directories(ArrangiaEditorTests PRIVATE "${JUCE_MODULES_DIR}")
+    # ARRANGIA exports JUCE_STANDALONE_APPLICATION=JucePlugin_Build_Standalone.
+    # Avoid a second spelling of that macro from juce_add_gui_app.
+    get_target_property(arrangia_editor_test_definitions ArrangiaEditorTests COMPILE_DEFINITIONS)
+    list(REMOVE_ITEM arrangia_editor_test_definitions JUCE_STANDALONE_APPLICATION=1)
+    set_property(TARGET ArrangiaEditorTests PROPERTY COMPILE_DEFINITIONS "${arrangia_editor_test_definitions}")
+    target_compile_definitions(ArrangiaEditorTests PRIVATE
+        JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1
+        JucePlugin_Build_Standalone=1
+        JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
+    target_link_libraries(ArrangiaEditorTests PRIVATE ARRANGIA ArrangiaEmbeddedAssets)
+    add_test(NAME ArrangiaEditorTests COMMAND ArrangiaEditorTests
+        --output "${CMAKE_BINARY_DIR}/editor-evidence")
+    set_tests_properties(ArrangiaEditorTests PROPERTIES TIMEOUT 210 RUN_SERIAL TRUE)
 endif()
