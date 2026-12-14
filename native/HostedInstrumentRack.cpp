@@ -1,4 +1,5 @@
 #include "HostedInstrumentRack.h"
+#include "MessageThreadCapture.h"
 
 #include <algorithm>
 #include <array>
@@ -1072,7 +1073,10 @@ void HostedInstrumentRack::showEditor (int slot) { if (validSlot (slot)) impl->p
 void HostedInstrumentRack::closeEditor (int slot) { if (validSlot (slot)) impl->post ([slot] (Impl& rack) { rack.closeEditor (slot); }); }
 juce::var HostedInstrumentRack::getStatusForUI() const { return impl->statusForUI(); }
 std::uint64_t HostedInstrumentRack::getRevision() const noexcept { return impl->revision.load(); }
-juce::var HostedInstrumentRack::getStateForHost() const { return impl->stateForHost(); }
+juce::var HostedInstrumentRack::getStateForHost() const
+{
+    return captureOnMessageThread ([this] { return impl->stateForHost(); });
+}
 bool HostedInstrumentRack::restoreStateFromHost (const juce::var& state) { return impl->restore (state); }
 
 } // namespace arrangia

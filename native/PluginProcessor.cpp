@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "HostedInstrumentRack.h"
+#include "MessageThreadCapture.h"
 #include "NativeSession.h"
 #include "core/ArrangiaSynth.h"
 #include "ArrangiaAssets.h"
@@ -988,29 +989,51 @@ juce::var ArrangiaAudioProcessor::getTelemetryForUI() const
 
 void ArrangiaAudioProcessor::getStateInformation (juce::MemoryBlock& destination)
 {
-    const juce::ScopedLock saveLock (impl->hostStateLock);
-    const auto hostedState = impl->hosted.getStateForHost();
-    if (hostedState.hasProperty ("complete") && ! static_cast<bool> (hostedState["complete"]))
+    // Transfer the entire transaction before hostStateLock: an editor/timer
+    // must not wait on a lock held by a worker waiting for the message thread.
+    try
     {
-        // AudioProcessor's void state API cannot report a save failure to the
-        // DAW. Do not write a partial rack or silently discard its instruments.
+        arrangia::captureOnMessageThread ([&]
+        {
+            const juce::ScopedLock saveLock (impl->hostStateLock);
+            const auto hostedState = impl->hosted.getStateForHost();
+            if (hostedState.hasProperty ("complete") && ! static_cast<bool> (hostedState["complete"]))
+            {
+                // AudioProcessor's void state API cannot report a save failure to the
+                // DAW. Do not write a partial rack or silently discard its instruments.
+                destination = impl->lastCompleteHostState;
+                juce::Logger::writeToLog ("ARRANGIA: hosted instrument state could not be saved; the last complete snapshot is retained. "
+                                          + hostedState["error"].toString());
+                return;
+            }
+            auto tree = parameters.copyState();
+            auto* envelope = new juce::DynamicObject();
+            envelope->setProperty ("version", 1);
+            {
+                const juce::ScopedLock lock (impl->sessionLock);
+                envelope->setProperty ("state", impl->sessionWithParameters());
+                envelope->setProperty ("score", impl->scoreJson.clone());
+            }
+            tree.setProperty ("arrangiaSession", juce::JSON::toString (juce::var (envelope), true), nullptr);
+            tree.setProperty ("arrangiaHostedInstruments", juce::JSON::toString (hostedState, true), nullptr);
+            if (auto xml = tree.createXml()) copyXmlToBinary (*xml, destination);
+            impl->lastCompleteHostState = destination;
+        });
+    }
+    catch (const std::exception& error)
+    {
+        const juce::ScopedLock saveLock (impl->hostStateLock);
         destination = impl->lastCompleteHostState;
-        juce::Logger::writeToLog ("ARRANGIA: hosted instrument state could not be saved; the last complete snapshot is retained. "
-                                  + hostedState["error"].toString());
-        return;
+        juce::Logger::writeToLog ("ARRANGIA: project state capture failed; the last complete snapshot is retained. "
+                                  + juce::String::fromUTF8 (error.what()));
     }
-    auto tree = parameters.copyState();
-    auto* envelope = new juce::DynamicObject();
-    envelope->setProperty ("version", 1);
+    catch (...)
     {
-        const juce::ScopedLock lock (impl->sessionLock);
-        envelope->setProperty ("state", impl->sessionWithParameters());
-        envelope->setProperty ("score", impl->scoreJson.clone());
+        const juce::ScopedLock saveLock (impl->hostStateLock);
+        destination = impl->lastCompleteHostState;
+        juce::Logger::writeToLog ("ARRANGIA: project state capture failed with an unknown exception; "
+                                  "the last complete snapshot is retained.");
     }
-    tree.setProperty ("arrangiaSession", juce::JSON::toString (juce::var (envelope), true), nullptr);
-    tree.setProperty ("arrangiaHostedInstruments", juce::JSON::toString (hostedState, true), nullptr);
-    if (auto xml = tree.createXml()) copyXmlToBinary (*xml, destination);
-    impl->lastCompleteHostState = destination;
 }
 
 void ArrangiaAudioProcessor::setStateInformation (const void* data, int bytes)

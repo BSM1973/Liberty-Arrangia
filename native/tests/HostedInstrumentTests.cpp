@@ -3,8 +3,10 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <functional>
+#include <future>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -260,6 +262,9 @@ public:
     void shutdown() override
     {
         stopTimer();
+        // Keep the processor alive until an in-flight host save has returned.
+        // A genuine lock inversion is still bounded by the CTest process timeout.
+        if (workerSave.valid()) workerSave.wait();
         restoredProcessor.reset(); processor.reset(); rack.reset();
     }
     void systemRequestedQuit() override { if (! finished) fail ("The hosting test application was closed prematurely."); else quit(); }
@@ -436,6 +441,71 @@ private:
             const auto signal = renderProcessor (*restoredProcessor);
             require (signal.peak > .005 && signal.hostedStereoError < signal.energy * .0004, "The recalled production hosted instrument does not sound correctly.");
             stopProcessor (*restoredProcessor); return signal.evidence();
+        });
+        add ("Save the loaded DAW state from a worker while the message thread reads the rack", [this]
+        {
+            workerSaveSessionName = restoredProcessor->getSessionForUI()["sessionName"].toString();
+            workerSavePreviousTrim = static_cast<float> (restoredProcessor->getSessionForUI()["master"]["trim"]);
+            workerSaveNewTrim = workerSavePreviousTrim == -1.5f ? -2.0f : -1.5f;
+            setParameter (*restoredProcessor, "master.trim", workerSaveNewTrim);
+            workerSaveUiReads = 0;
+            std::promise<void> entered;
+            auto workerEntered = entered.get_future();
+            workerSave = std::async (std::launch::async, [this, signal = std::move (entered)] () mutable
+            {
+                signal.set_value();
+                const auto* manager = juce::MessageManager::getInstanceWithoutCreating();
+                require (manager != nullptr && ! manager->isThisTheMessageThread()
+                         && ! manager->currentThreadHasLockedMessageManager(),
+                         "The DAW save must originate from a worker without the message lock.");
+                juce::MemoryBlock state;
+                restoredProcessor->getStateInformation (state);
+                return state;
+            });
+            // This handshake only waits for worker entry, never for a message-
+            // thread operation. Its state capture must finish through the real
+            // JUCE event loop after this timer callback returns.
+            require (workerEntered.wait_for (std::chrono::seconds (1)) == std::future_status::ready,
+                     "The DAW save worker did not start.");
+            workerEntered.get();
+            require (workerSave.wait_for (std::chrono::milliseconds (0)) != std::future_status::ready,
+                     "The worker captured a loaded instrument without dispatching to the message thread.");
+            require (slotState (restoredProcessor->hostedInstruments(), piano)["status"].toString() == "ready",
+                     "The UI could not read the loaded slot during the worker save.");
+            ++workerSaveUiReads;
+        }, [this]
+        {
+            // Continue the same rack reads used by the production editor while
+            // its message loop also services the synchronous host save request.
+            require (slotState (restoredProcessor->hostedInstruments(), piano)["status"].toString() == "ready",
+                     "The worker save changed the loaded instrument's UI state.");
+            ++workerSaveUiReads;
+            return workerSave.wait_for (std::chrono::milliseconds (0)) == std::future_status::ready;
+        }, [this]
+        {
+            const auto state = workerSave.get();
+            require (state.getSize() > 0, "The worker returned an empty DAW state.");
+            auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), static_cast<int> (state.getSize()));
+            require (xml != nullptr, "The worker DAW state is not valid binary XML.");
+            const auto tree = juce::ValueTree::fromXml (*xml);
+            require (tree.isValid(), "The worker DAW state has no valid parameter tree.");
+            const auto arrangement = juce::JSON::parse (tree.getProperty ("arrangiaSession").toString());
+            require (arrangement["state"]["sessionName"].toString() == workerSaveSessionName,
+                     "The worker save changed or omitted the musical arrangement.");
+            require (std::abs (static_cast<float> (arrangement["state"]["master"]["trim"]) - workerSaveNewTrim) < 1.0e-5f,
+                     "The worker save returned an older cached snapshot instead of capturing the current parameter.");
+            const auto hosted = juce::JSON::parse (tree.getProperty ("arrangiaHostedInstruments").toString());
+            require (static_cast<bool> (hosted["complete"])
+                     && savedSlot (hosted, piano)["stateBase64"].toString() == savedBase64,
+                     "The worker save did not preserve the exact opaque instrument state.");
+            require (savedSlot (restoredProcessor->hostedInstruments().getStateForHost(), piano)["stateBase64"].toString() == savedBase64,
+                     "The worker save altered the loaded instrument state.");
+            require (workerSaveUiReads >= 2, "The message loop did not continue its rack UI reads.");
+            setParameter (*restoredProcessor, "master.trim", workerSavePreviousTrim);
+            auto result = object(); put (result, "stateBytes", static_cast<juce::int64> (state.getSize()));
+            put (result, "messageThreadUiReads", workerSaveUiReads); put (result, "opaqueStateExact", true);
+            put (result, "capturedCurrentParameter", true);
+            put (result, "elapsedMs", juce::Time::getMillisecondCounterHiRes() - stageStarted); return result;
         });
         add ("Production bypass has no internal sound fallback", [this] { processor->hostedInstruments().setBypassed (piano, true); },
              [this] { return static_cast<bool> (slotState (processor->hostedInstruments(), piano)["bypassed"]); }, [this]
@@ -629,14 +699,16 @@ private:
 
     juce::File vst3, au, output;
     juce::var report, saved;
-    juce::String vstId, auId, savedBase64;
+    juce::String vstId, auId, savedBase64, workerSaveSessionName;
     std::unique_ptr<arrangia::HostedInstrumentRack> rack;
     std::unique_ptr<ArrangiaAudioProcessor> processor, restoredProcessor;
     juce::MemoryBlock processorState;
+    std::future<juce::MemoryBlock> workerSave;
     std::vector<Step> steps;
     std::uint64_t generation = 0;
     std::size_t current = 0;
-    int notifiedLatency = 0;
+    int notifiedLatency = 0, workerSaveUiReads = 0;
+    float workerSavePreviousTrim = 0, workerSaveNewTrim = 0;
     double started = 0, stageStarted = 0;
     bool stepStarted = false, finished = false;
 };
