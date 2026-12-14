@@ -109,9 +109,11 @@ void verifyNote (const Stereo& signal, float value, int first = 37, int last = 9
     {
         const auto expected = i >= first && i < last ? value : 0.0f;
         require (std::abs (signal.left[static_cast<std::size_t> (i)] - expected) < 1.0e-5f,
-                 "The hosted left channel/MIDI offset differs at sample " + juce::String (i));
+                 "The hosted left channel/MIDI offset differs at sample " + juce::String (i)
+                 + ": expected " + juce::String (expected, 8) + ", got " + juce::String (signal.left[static_cast<std::size_t> (i)], 8));
         require (std::abs (signal.right[static_cast<std::size_t> (i)] + .5f * expected) < 1.0e-5f,
-                 "The hosted right channel lost its distinct stereo content at sample " + juce::String (i));
+                 "The hosted right channel lost its distinct stereo content at sample " + juce::String (i)
+                 + ": expected " + juce::String (-.5f * expected, 8) + ", got " + juce::String (signal.right[static_cast<std::size_t> (i)], 8));
     }
 }
 

@@ -85,7 +85,10 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout layout()
     {
         juce::AudioProcessorValueTreeState::ParameterLayout result;
-        result.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "gain", 1 }, "Gain", 0.0f, 1.0f, .25f));
+        // The short min/max constructor snaps to 0.01. This fixture deliberately
+        // keeps the exact CC/127 gain so its stereo PCM can be checked directly.
+        result.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "gain", 1 }, "Gain",
+            juce::NormalisableRange<float> { 0.0f, 1.0f }, .25f));
         result.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { "latency", 1 }, "Latency", 0, 256, 0));
         return result;
     }
