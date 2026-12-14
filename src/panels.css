@@ -1,0 +1,658 @@
+/* The four studio pages share the fixed shell drawn from the ARRANGIA references. */
+.band-panel,
+.performance-panel,
+.mixer-panel,
+.settings-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.band-panel .panel-heading,
+.performance-panel .panel-heading,
+.mixer-panel .panel-heading,
+.settings-panel .panel-heading {
+  flex: 0 0 43px;
+  min-height: 43px;
+  min-width: 0;
+  align-items: flex-start;
+}
+
+.band-panel .heading-copy,
+.performance-panel .heading-copy,
+.mixer-panel .heading-copy,
+.settings-panel .heading-copy {
+  min-width: 0;
+}
+
+.band-panel .panel-heading h2,
+.performance-panel .panel-heading h2,
+.mixer-panel .panel-heading h2,
+.settings-panel .panel-heading h2 {
+  white-space: nowrap;
+}
+
+.band-panel .panel-section-title,
+.performance-panel .panel-section-title,
+.mixer-panel .panel-section-title,
+.settings-panel .panel-section-title {
+  margin: 0;
+  color: #c88953;
+  font-size: 12px;
+  line-height: 17px;
+  font-weight: 750;
+  letter-spacing: 2.2px;
+}
+
+.band-panel .panel-state-dot,
+.performance-panel .panel-state-dot,
+.mixer-panel .panel-state-dot,
+.settings-panel .panel-state-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: #777a7b;
+}
+
+.band-panel .panel-state-dot.is-active,
+.performance-panel .panel-state-dot.is-active,
+.mixer-panel .panel-state-dot.is-active,
+.settings-panel .panel-state-dot.is-active {
+  background: #48bf9a;
+}
+
+.band-panel .panel-state-button,
+.performance-panel .panel-state-button,
+.mixer-panel .panel-state-button,
+.settings-panel .panel-state-button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+}
+
+.band-panel .panel-state-button.is-on,
+.performance-panel .panel-state-button.is-on,
+.mixer-panel .panel-state-button.is-on,
+.settings-panel .panel-state-button.is-on {
+  color: #ddbb79;
+  border-color: #927143;
+  background: #3a342b;
+}
+
+/* BAND — a scrollable instrument editor above the persistent pattern strip. */
+.band-panel .band-regenerate {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  height: 43px;
+  padding: 0 15px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.band-panel .band-regenerate svg {
+  width: 16px;
+  height: 16px;
+}
+
+.band-panel .band-musician-tabs {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  flex: 0 0 42px;
+  gap: 9px;
+  width: 100%;
+  max-width: 1218px;
+  margin-top: 18px;
+}
+
+.band-panel .band-musician-tab {
+  min-width: 0;
+  height: 42px;
+  font-size: 15px;
+}
+
+.band-panel .band-musician-tab.is-selected {
+  color: #ddbb79;
+  border-color: #99753f;
+  background: #3d3527;
+  box-shadow: inset 0 1px 0 #806741;
+}
+
+.band-panel .band-editor-scroll {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  margin-top: 21px;
+  padding-right: 11px;
+}
+
+.band-panel .band-controls-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 68px;
+  column-gap: 28px;
+  row-gap: 18px;
+  padding-bottom: 5px;
+}
+
+.band-panel .band-field {
+  min-width: 0;
+}
+
+.band-panel .band-field .field-label {
+  font-size: 13px;
+  line-height: 18px;
+  margin-bottom: 6px;
+}
+
+.band-panel .band-field select,
+.band-panel .band-field input[type="number"] {
+  height: 43px;
+}
+
+.band-panel .band-field .range-control {
+  padding-top: 5px;
+}
+
+.band-panel .band-field .range-label {
+  min-height: 21px;
+  margin-bottom: 10px;
+  font-size: 14px;
+}
+
+.band-panel .band-midi-lanes {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+}
+
+.band-panel .band-midi-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #a8acb4;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.band-panel .band-midi-status .panel-state-dot {
+  width: 7px;
+  height: 7px;
+  background: #383934;
+}
+
+.band-panel .band-midi-status .panel-state-dot.is-active {
+  background: #48bf9a;
+}
+
+.band-panel .band-midi-reset {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.band-panel .band-pattern-overview {
+  flex: 0 0 40px;
+  margin-top: 21px;
+}
+
+.band-panel .band-pattern-overview h3 {
+  margin: 0;
+  color: #a28a70;
+  font-size: 10px;
+  line-height: 13px;
+  font-weight: 750;
+  letter-spacing: 2.3px;
+}
+
+.band-panel .band-pattern-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 15px;
+  margin-top: 9px;
+}
+
+.band-panel .band-pattern-label {
+  flex: 0 0 100px;
+  color: #a8acb4;
+  font-size: 12px;
+}
+
+.band-panel .band-pattern-steps {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-right: 7px;
+}
+
+.band-panel .band-pattern-step {
+  display: block;
+  height: 11px;
+  border: 1px solid #3c424c;
+  border-radius: 2px;
+  background: #171a1f;
+}
+
+.band-panel .band-pattern-step.is-active {
+  border-color: #c8935d;
+  background: #9c7047;
+  box-shadow: inset 0 1px 0 #c69867;
+}
+
+.band-panel .band-panel-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 22px;
+  min-height: 55px;
+  flex: 0 0 55px;
+  margin-top: 11px;
+  padding-top: 10px;
+  border-top: 1px solid #42434a;
+}
+
+.band-panel .band-panel-footer p {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin: 0;
+  color: #a3a6a4;
+  font-size: 11px;
+  line-height: 18px;
+  letter-spacing: 0.15px;
+}
+
+.band-panel .band-panel-footer .panel-state-dot {
+  width: 6px;
+  height: 6px;
+  flex-basis: 6px;
+}
+
+.band-panel .band-edit-steps {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex: 0 0 107px;
+  height: 38px;
+  padding: 0 10px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.band-panel .band-edit-steps svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* PERFORMANCE — velocity-height cells remain actual, keyboard-operable buttons. */
+.performance-panel .performance-voice-leading {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 11px;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.performance-panel .performance-voice-leading .panel-state-dot {
+  width: 5px;
+  height: 5px;
+  flex-basis: 5px;
+}
+
+.performance-panel .performance-macros {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: 28px;
+  flex: 0 0 36px;
+  margin-top: 17px;
+}
+
+.performance-panel .performance-macros .range-label {
+  min-height: 17px;
+  margin-bottom: 7px;
+  font-size: 12px;
+}
+
+.performance-panel .performance-macros output {
+  font-size: 10px;
+}
+
+.performance-panel .performance-grid {
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  margin-top: 19px;
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid #41454c;
+  border-radius: 6px;
+  background: #1e2024;
+}
+
+.performance-panel .performance-lane {
+  display: flex;
+  align-items: center;
+  min-width: max-content;
+  height: 45px;
+  margin-bottom: 6px;
+}
+
+.performance-panel .performance-lane:last-child {
+  margin-bottom: 0;
+}
+
+.performance-panel .performance-lane-label {
+  display: block;
+  width: 125px;
+  flex: 0 0 125px;
+  padding-right: 11px;
+  overflow: hidden;
+  color: #bbb9b3;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  text-transform: uppercase;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.performance-panel .performance-steps {
+  display: flex;
+  align-items: center;
+  gap: 4.2px;
+}
+
+.performance-panel .performance-step {
+  position: relative;
+  display: block;
+  width: 34px;
+  height: 45px;
+  flex: 0 0 34px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #42464e;
+  border-radius: 7px;
+  background: linear-gradient(145deg, #30333a, #25282e);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 3%);
+  cursor: pointer;
+}
+
+.performance-panel .performance-step:nth-child(4n + 5) {
+  margin-left: 9px;
+}
+
+.performance-panel .performance-step:hover {
+  border-color: #b98c5d;
+}
+
+.performance-panel .performance-step:focus-visible {
+  z-index: 1;
+  outline: 2px solid #e9ae65;
+  outline-offset: 2px;
+}
+
+.performance-panel .performance-step-fill {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: block;
+  background: #f2ede5;
+  pointer-events: none;
+}
+
+.performance-panel .performance-footnote {
+  flex: 0 0 auto;
+  margin: 13px 0 0;
+  color: #989fa9;
+  font-size: 11px;
+  line-height: 17px;
+  letter-spacing: 0.15px;
+}
+
+/* MIXER — independent scroll regions preserve the original three-column layout. */
+.mixer-panel .mixer-columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 30px;
+  min-height: 0;
+  flex: 1 1 auto;
+  margin-top: 43px;
+}
+
+.mixer-panel .mixer-column {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.mixer-panel .mixer-column .panel-section-title {
+  margin-bottom: 25px;
+}
+
+.mixer-panel .mixer-master {
+  padding-right: 25px;
+}
+
+.mixer-panel .mixer-effects {
+  padding-right: 26px;
+  border-right: 1px solid #42454c;
+}
+
+.mixer-panel .mixer-selected {
+  padding-right: 0;
+}
+
+.mixer-panel .mixer-control {
+  min-height: 43px;
+  margin-bottom: 24px;
+}
+
+.mixer-panel .mixer-control .range-label {
+  min-height: 21px;
+  margin-bottom: 6px;
+  font-size: 14px;
+}
+
+.mixer-panel .mixer-control .field-label {
+  margin-bottom: 6px;
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.mixer-panel .mixer-selected-field {
+  margin-bottom: 24px;
+}
+
+.mixer-panel .mixer-selected-field select,
+.mixer-panel .mixer-selected-field input[type="number"] {
+  height: 43px;
+}
+
+.mixer-panel .mixer-limiter {
+  min-width: 135px;
+  height: 36px;
+  min-height: 36px;
+  margin-bottom: 8px;
+}
+
+/* SETTINGS — arrangement at left, playback and routing in the right viewport. */
+.settings-panel .settings-layout {
+  display: grid;
+  grid-template-columns: 355px minmax(0, 1fr);
+  column-gap: 43px;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 29px;
+  margin-bottom: -19px;
+}
+
+.settings-panel .settings-arrangement {
+  padding-right: 36px;
+  border-right: 1px solid #42454c;
+}
+
+.settings-panel .settings-arrangement > .panel-section-title {
+  margin-bottom: 24px;
+}
+
+.settings-panel .settings-seed {
+  margin-bottom: 24px;
+}
+
+.settings-panel .settings-seed .field-label {
+  margin-bottom: 6px;
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.settings-panel .settings-seed input {
+  height: 43px;
+}
+
+.settings-panel .settings-transpose {
+  min-height: 43px;
+}
+
+.settings-panel .settings-transpose .range-label {
+  min-height: 21px;
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+
+.settings-panel .settings-toggles {
+  display: grid;
+  gap: 23px;
+  margin-top: 22px;
+}
+
+.settings-panel .settings-toggles .button {
+  width: 100%;
+  height: 39px;
+  font-size: 14px;
+}
+
+.settings-panel .settings-playback-scroll {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 12px;
+  padding-bottom: 20px;
+}
+
+.settings-panel .settings-playback {
+  padding-bottom: 20px;
+  margin-bottom: 17px;
+  border-bottom: 1px solid #42454c;
+}
+
+.settings-panel .settings-headline {
+  margin: 14px 0 18px;
+  color: #ddbb79;
+  font-size: 30px;
+  line-height: 38px;
+  font-weight: 500;
+  letter-spacing: -0.75px;
+}
+
+.settings-panel .settings-playback-copy {
+  margin: 0;
+  color: #aeb4bf;
+  font-size: 14px;
+  line-height: 23px;
+}
+
+.settings-panel .settings-routing {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.settings-panel .settings-routing-row {
+  display: grid;
+  grid-template-columns: 85px minmax(0, 1fr) 96px;
+  align-items: end;
+  column-gap: 14px;
+  min-width: 0;
+}
+
+.settings-panel .settings-routing-name {
+  padding-bottom: 18px;
+  color: #aeb4bf;
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.settings-panel .settings-routing-row .field-label {
+  margin-bottom: 3px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.settings-panel .settings-routing-row select,
+.settings-panel .settings-routing-row input[type="number"] {
+  height: 43px;
+  font-size: 12px;
+}
+
+.settings-panel .settings-routing-note {
+  margin: 20px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid #42454c;
+  color: #989fa9;
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.settings-panel .settings-session {
+  margin-top: 25px;
+  padding-top: 20px;
+  border-top: 1px solid #42454c;
+}
+
+.settings-panel .settings-session p {
+  margin: 11px 0 14px;
+  color: #a8acb4;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.settings-panel .settings-session-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+@media (max-width: 1250px) {
+  .band-panel .band-controls-grid { column-gap: 18px; }
+  .band-panel .band-midi-lanes { align-items: flex-start; flex-direction: column; justify-content: center; gap: 6px; }
+  .band-panel .band-midi-reset { height: 27px; padding: 0 7px; }
+  .band-panel .band-panel-footer { gap: 12px; }
+  .band-panel .band-panel-footer p { font-size: 10px; line-height: 16px; }
+  .performance-panel .performance-macros { column-gap: 18px; }
+  .performance-panel .performance-footnote { font-size: 10px; line-height: 15px; }
+  .mixer-panel .mixer-columns { column-gap: 22px; }
+  .mixer-panel .mixer-master, .mixer-panel .mixer-effects { padding-right: 15px; }
+  .settings-panel .settings-layout { grid-template-columns: 30% minmax(0, 1fr); column-gap: 25px; }
+  .settings-panel .settings-arrangement { padding-right: 24px; }
+  .settings-panel .settings-headline { font-size: 27px; }
+  .settings-panel .settings-routing-row { grid-template-columns: 64px minmax(0, 1fr) 76px; gap: 10px; }
+}

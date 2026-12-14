@@ -1,0 +1,21 @@
+{
+  "name": "liberty-arrangia",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ARRANGIA reference interface reconstruction — Liberty Music Software",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/BSM1973/Liberty-Arrangia.git"
+  },
+  "scripts": {
+    "dev": "node scripts/serve.mjs",
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/*.test.cjs",
+    "test:browser": "node tests/browser.cjs",
+    "check": "npm test && npm run build"
+  }
+}
