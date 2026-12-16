@@ -10,7 +10,7 @@ Le dépôt contient l’interface interactive, son modèle d’état, un **moteu
 
 Le workflow [Native AU VST3 and Standalone](https://github.com/BSM1973/Liberty-Arrangia/actions/workflows/native.yml) produit les archives macOS universelles **Intel + Apple Silicon** et Windows **x64** après les tests du moteur et du processeur. L’archive macOS contient l’Audio Unit, le VST3 et l’application autonome ; celle de Windows contient le VST3 et l’application autonome.
 
-Dans un DAW, charger ARRANGIA sur une piste instrument puis démarrer le transport de l’hôte. Le plugin suit sa position musicale et son tempo ; le moteur C++ continue de fonctionner lorsque l’éditeur est fermé. Dans l’application autonome, choisir le périphérique audio dans les réglages de l’application et utiliser **Lecture**.
+Dans un DAW, charger ARRANGIA sur une piste instrument puis démarrer le transport de l’hôte. Le plugin suit sa position musicale et son tempo ; le moteur C++ continue de fonctionner lorsque l’éditeur est fermé. Dans l’application autonome, choisir le périphérique audio dans les réglages de l’application et utiliser **Lire**.
 
 Les binaires sont des versions de développement **sans signature de distribution ni notarisation**. Les dossiers d’installation, prérequis, commandes de compilation et périmètre des tests figurent dans [le guide natif](native/README.md).
 
@@ -33,7 +33,7 @@ Le navigateur compact de gauche partage la même sélection et les mêmes filtre
 
 1. Télécharger le dépôt avec **Code → Download ZIP**, puis décompresser l’archive.
 2. Ouvrir **`dist/ARRANGIA.html`** dans un navigateur.
-3. Cliquer sur **Lecture** dans le bandeau pour entendre l’arrangement. **Stop** arrête la lecture et libère les notes.
+3. Cliquer sur **Lire** dans le bandeau pour entendre l’arrangement. **Stop** arrête la lecture et libère les notes.
 4. Régler **Tempo / BPM**, modifier les accords et ajuster les niveaux ou les panoramiques. Le morceau boucle sur les mesures affichées.
 5. Enregistrer une session avec **Enregistrer**, ou utiliser les exports JSON et MIDI de **Réglages**.
 

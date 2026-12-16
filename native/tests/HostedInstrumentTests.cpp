@@ -334,7 +334,7 @@ private:
             require (rack->hasAssignment (piano), "The loaded instrument has no persistent assignment.");
             require (static_cast<int> (slotState (*rack, piano)["outputs"]) == 4
                      && static_cast<int> (slotState (*rack, piano)["mainOutputChannels"]) == 2,
-                     "The real instrument's mandatory auxiliary output bus was not retained.");
+                     "The real instrument's native auxiliary output bus was not retained.");
             return slotState (*rack, piano);
         });
         add ("Per-musician MIDI offsets and distinct stereo channels", {}, {}, [this]

@@ -18,7 +18,7 @@
 6. Cliquer sur **Charger pour Piano** (ou le nom du musicien choisi).
    Le statut **Prêt** et le nom de l’instrument apparaissent après confirmation
    du moteur natif. Cliquer ensuite sur **Ouvrir l’éditeur** pour choisir un son.
-7. Lancer **Lecture** dans le bandeau d’ARRANGIA. La partie du musicien est
+7. Lancer **Lire** dans le bandeau d’ARRANGIA. La partie du musicien est
    maintenant jouée par l’instrument chargé.
 
 La progression indique le nombre de candidats vérifiés et les instruments
@@ -28,7 +28,7 @@ mémorisé sur ce poste, séparément par architecture. Les emplacements ajouté
 par l’utilisateur sont repris lors des analyses suivantes.
 
 **Détails de l’analyse** affiche l’architecture d’ARRANGIA, les emplacements
-consultés et les motifs de refus disponibles. **Enregistrer le diagnostic…**
+consultés et les motifs de refus disponibles. **Enregistrer le rapport de diagnostic…**
 crée un fichier JSON local à transmettre volontairement si un problème doit
 être examiné. Il ne contient pas les états binaires des instruments.
 
@@ -100,7 +100,7 @@ disponible, au lieu de produire volontairement une sauvegarde partielle.
 - Plugin et processus ARRANGIA doivent partager une architecture compatible.
   Un processus Apple Silicon ne peut pas charger directement un VST3 Intel seul.
 - Le rack accueille les instruments avec entrée MIDI et sortie principale mono
-  ou stéréo. Les bus auxiliaires obligatoires sont conservés dans des buffers
+  ou stéréo. Les bus auxiliaires activés sont conservés dans des buffers
   préalloués, jusqu’à 128 canaux au total ; seule la sortie principale est mixée. Les sorties auxiliaires ne sont pas exposées comme bus distincts dans
   ARRANGIA ; chaque musicien retourne une paire stéréo au mixeur.
 - L’instrument tiers doit être installé et activé selon son propre système.

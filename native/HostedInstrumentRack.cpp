@@ -959,8 +959,13 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
             slot.inputChannels = instance.getTotalNumInputChannels();
             return slot.mainOutputOffset >= 0 && slot.mainOutputOffset + main <= channels;
         };
-        // Prefer a lean mono/stereo layout, but do not require instruments to
-        // disable fixed auxiliary outputs. Some samplers reject that request.
+        // Keep a valid native layout, including its enabled auxiliaries. VST3
+        // wrappers may accept auxiliary deactivation even when the underlying
+        // processor still needs those buses, so a stereo-only request must not
+        // take precedence over the instrument's working default layout.
+        if (instance.setBusesLayout (initial) && acceptLayout()) return true;
+        // Negotiate a mono/stereo main output only when the native layout is
+        // unusable. Some samplers reject requests to disable their auxiliaries.
         for (const int outputCount : { 2, 1 })
             for (const int inputCount : { 0, outputCount })
             {
@@ -972,7 +977,6 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
                     layout.inputBuses.getReference (0) = juce::AudioChannelSet::canonicalChannelSet (inputCount);
                 if (instance.setBusesLayout (layout) && acceptLayout()) return true;
             }
-        if (instance.setBusesLayout (initial) && acceptLayout()) return true;
         // A plug-in may require auxiliaries yet allow its main bus to change.
         for (const int outputCount : { 2, 1 })
         {
