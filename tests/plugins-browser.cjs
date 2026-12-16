@@ -56,10 +56,17 @@ async function run() {
   await web.goto(url);
   await web.locator('.musician-card').first().waitFor();
   assert.equal(await web.locator('.musician-card [data-action="plugin-dialog"]').count(), 6);
+  assert.equal(await web.locator('html').getAttribute('lang'), 'fr');
+  assert.equal(await web.locator('#open-instrument-browser').innerText(), 'Charger un plug-in…');
+  assert.equal(await web.locator('[data-action="set-language"][data-value="fr"]').getAttribute('aria-pressed'), 'true');
+  await web.locator('[data-action="set-language"][data-value="en"]').click();
   for (const tab of ['compose', 'arrange', 'band', 'performance', 'styles', 'presets', 'mixer', 'settings']) {
     await web.locator('[role="tab"][data-value="' + tab + '"]').click();
     assert.equal(await web.evaluate(() => Arrangia.store.getState().activeTab), tab);
     assert.ok(await web.locator('#workspace-panel .panel').count() > 0);
+    assert.equal(await web.locator('#open-instrument-browser').isVisible(), true);
+    const entry=await web.locator('#open-instrument-browser').boundingBox();
+    assert.ok(entry.y >= 0 && entry.y + entry.height <= 1138, 'global plug-in entry is visible without scrolling');
     assert.equal(await web.locator('.musician-card [data-action="plugin-dialog"]').count(), 6);
   }
   assert.deepEqual(await web.evaluate(() => [...document.querySelectorAll('.musician-card')].filter(card => {
@@ -67,9 +74,9 @@ async function run() {
     return row.bottom > body.bottom + 1 || row.right > body.right + 1 || row.left < body.left - 1;
   }).map(card => card.dataset.musician)), [], 'plug-in entry rows fit inside the original six mixer columns');
   pass('all eight workspaces retain six per-musician plug-in entry points');
-  await web.locator('.musician-card [data-action="plugin-dialog"][data-value="piano"]').click();
+  await web.locator('#open-instrument-browser').click();
   assert.match(await web.locator('.plugin-unavailable').innerText(), /browser cannot scan, load or open native/);
-  for (const id of ['plugin-search', 'plugin-format', 'plugin-scan', 'plugin-browse', 'plugin-load', 'plugin-editor', 'plugin-remove', 'plugin-refresh']) {
+  for (const id of ['plugin-search', 'plugin-manufacturer', 'plugin-format', 'plugin-scan', 'plugin-browse', 'plugin-load', 'plugin-editor', 'plugin-remove', 'plugin-refresh']) {
     assert.equal(await web.locator('#' + id).isDisabled(), true, id);
   }
   await web.locator('[data-plugin-route="piano"]').focus();
@@ -95,7 +102,8 @@ async function run() {
       catalog: [
         { id: 'fixture-piano-vst3', name: 'Fixture Piano', manufacturer: 'Test Instruments', format: 'VST3' },
         { id: 'fixture-organ-au', name: 'Fixture Organ', manufacturer: 'Test Instruments', format: 'AudioUnit' },
-        { id: 'fixture-synth-vst3', name: '<Bright & Soft>', manufacturer: 'Test Instruments', format: 'VST3' }
+        { id: 'fixture-synth-vst3', name: '<Bright & Soft>', manufacturer: 'Test Instruments', format: 'VST3' },
+        { id: 'fixture-ornate-vst3', name: 'Piano Orné', manufacturer: 'Luthérie & Cie', format: 'VST3' }
       ], slots: {} };
     window.__nativeEvent = (name, value) => (listeners.get(name) || []).forEach(listener => listener(value));
     window.__setRack = changes => {
@@ -114,8 +122,20 @@ async function run() {
   });
   await native.goto(url);
   await native.waitForFunction(() => Arrangia.plugins.getState().supported && !document.getElementById('arrangia').inert);
+  assert.equal(await native.locator('html').getAttribute('lang'), 'fr');
+  const beforeLanguage=await native.evaluate(() => Arrangia.store.serialize());
+  await native.locator('[data-action="set-language"][data-value="en"]').click();
+  assert.equal(await native.evaluate(() => Arrangia.store.serialize()), beforeLanguage);
+  assert.deepEqual(await native.evaluate(() => window.__pluginCommands.at(-1).command), {action:'set-language',payload:{language:'en'},version:1,source:'ui'});
+  pass('French is the initial native UI language; visible FR/EN switch sends only the independent preference');
   await native.locator('[role="tab"][data-value="band"]').click();
   await native.locator('.musician-card [data-action="plugin-dialog"][data-value="piano"]').click();
+  await native.locator('#plugin-manufacturer').selectOption('Luthérie & Cie');
+  await native.locator('#plugin-search').fill('orne');
+  assert.equal(await native.locator('.plugin-catalog-item').count(), 1);
+  assert.match(await native.locator('.plugin-catalog-item').innerText(), /Piano Orné/);
+  await native.locator('#plugin-search').fill('');
+  await native.locator('#plugin-manufacturer').selectOption('Test Instruments');
   await native.locator('#plugin-format').selectOption('AudioUnit');
   assert.equal(await native.locator('.plugin-catalog-item').count(), 1);
   await native.locator('#plugin-search').fill('piano');
@@ -160,10 +180,21 @@ async function run() {
   assert.equal(await native.getByRole('button', { name: '<Bright & Soft> Test Instruments VST3', exact: true }).count(), 1);
   await native.locator('#plugin-scan').click();
   assert.equal(await native.evaluate(() => window.__pluginCommands.at(-1).command.action), 'host-plugins-scan');
-  await native.evaluate(() => window.__setRack({ scanning: true }));
+  await native.evaluate(() => window.__setRack({ scanning: true, architecture:'arm64', scan:{phase:'scanning',completed:2,total:5,accepted:1,rejected:1,currentFile:'/Library/Audio/Plug-Ins/VST3/Fixture.vst3'},searchPaths:['/Library/Audio/Plug-Ins/VST3'],diagnostics:[{code:'not-instrument',message:'This plug-in does not accept MIDI.',name:'Fixture Effect',path:'/Library/Audio/Plug-Ins/VST3/Fixture Effect.vst3',format:'VST3'}] }));
   assert.equal(await native.locator('#plugin-scan').isDisabled(), true);
   assert.match(await native.locator('.plugin-library-heading').innerText(), /Scanning/);
-  await native.evaluate(() => window.__setRack({ scanning: false }));
+  assert.match(await native.locator('.plugin-scan-progress').innerText(), /2 \/ 5 checked/);
+  await native.locator('#plugin-cancel-scan').click();
+  assert.equal(await native.evaluate(() => window.__pluginCommands.at(-1).command.action), 'host-plugins-cancel');
+  assert.equal(await native.evaluate(() => Arrangia.plugins.getState().scanning), true, 'cancellation waits for native confirmation');
+  await native.evaluate(() => window.__setRack({ scanning: false, scan:{phase:'cancelled',completed:2,total:5,accepted:1,rejected:1,currentFile:''} }));
+  await native.locator('#plugin-toggle-diagnostics').click();
+  assert.match(await native.locator('#plugin-diagnostics').innerText(), /arm64/);
+  assert.match(await native.locator('#plugin-diagnostics').innerText(), /Fixture Effect/);
+  await native.locator('#plugin-export-diagnostics').click();
+  assert.equal(await native.evaluate(() => window.__pluginCommands.at(-1).command.payload.filename), 'ARRANGIA-plugin-diagnostic.json');
+  await native.locator('#plugin-toggle-diagnostics').click();
+  pass('scan reports actual progress, supports cancel acknowledgement and exposes architecture, paths and refusal diagnostics');
   await native.locator('#plugin-browse').click();
   assert.deepEqual(await native.evaluate(() => window.__pluginCommands.at(-1).command.payload), { musician: 'piano' });
   await geometry(native);

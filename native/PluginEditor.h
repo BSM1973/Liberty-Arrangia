@@ -27,9 +27,12 @@ private:
     void importSession();
     void sendPlugins();
     void browsePlugin (int musician);
+    void refreshUnavailableLabel();
+    juce::String localText (const char* french, const char* english) const;
     void timerCallback() override;
 
     ArrangiaAudioProcessor& processor;
+    juce::String language;
     std::unique_ptr<EmbeddedBrowser> browser;
     std::unique_ptr<juce::FileChooser> fileChooser;
     juce::Label unavailable;

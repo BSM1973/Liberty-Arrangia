@@ -249,7 +249,7 @@ public:
             put (report, "platform", juce::SystemStats::getOperatingSystemName());
             put (report, "fixtureVst3", vst3.getFullPathName()); put (report, "fixtureAu", au.getFullPathName());
             put (report, "checks", juce::Array<juce::var>());
-            rack = std::make_unique<arrangia::HostedInstrumentRack>();
+            rack = std::make_unique<arrangia::HostedInstrumentRack> (output.getChildFile ("instrument-catalogue.json"));
             rack->prepare (sampleRate, blockSize);
             rack->setLatencyChangedCallback ([this] (int latency) { notifiedLatency = latency; });
             buildPlan();
@@ -291,10 +291,50 @@ private:
             require (vstId.isNotEmpty(), "The fixture was not discovered as a VST3 instrument: " + juce::JSON::toString (rack->getStatusForUI()));
             return rack->getStatusForUI()["catalog"];
         });
+        add ("Discover instruments recursively from an ordinary vendor folder", [this]
+        {
+            // The built plug-in is two levels below this ordinary directory.
+            // Passing only its .vst3 bundle would miss the Browse-folder bug.
+            rack->scanFile (vst3.getParentDirectory().getParentDirectory());
+        }, [this] { return ! static_cast<bool> (rack->getStatusForUI()["scanning"]); }, [this]
+        {
+            const auto status = rack->getStatusForUI();
+            require (catalogueId (*rack, "VST3") == vstId, "The folder scan did not discover the nested VST3 bundle.");
+            require (status["scan"]["phase"].toString() == "complete"
+                     && static_cast<int> (status["scan"]["completed"]) > 0
+                     && status["scan"]["completed"] == status["scan"]["total"], "Folder scan progress did not finish coherently.");
+            require (static_cast<bool> (status["catalogPersistence"]["saved"]), "The discovered catalogue was not saved atomically.");
+            return status["scan"];
+        });
+        add ("Reopen the discovered catalogue without rescanning or loading an instrument", {}, {}, [this]
+        {
+            arrangia::HostedInstrumentRack reopened (output.getChildFile ("instrument-catalogue.json"));
+            const auto status = reopened.getStatusForUI();
+            require (static_cast<bool> (status["catalogPersistence"]["loaded"]), "A new rack did not restore its persistent catalogue.");
+            require (! static_cast<bool> (status["scanning"]) && catalogueId (reopened, "VST3") == vstId,
+                     "The persistent VST3 catalogue was lost between instances.");
+            for (int i = 0; i < 6; ++i) require (! reopened.hasAssignment (i), "Reading a catalogue loaded an instrument without a user action.");
+            return status["catalogPersistence"];
+        });
+        add ("Cancel a queued folder scan without discarding the existing catalogue", [this]
+        {
+            rack->scanFile (vst3.getParentDirectory().getParentDirectory());
+            rack->cancelScan();
+        }, {}, [this]
+        {
+            const auto status = rack->getStatusForUI();
+            require (! static_cast<bool> (status["scanning"]) && status["scan"]["phase"].toString() == "cancelled",
+                     "The queued scan was not cancelled.");
+            require (catalogueId (*rack, "VST3") == vstId, "Cancelling a scan discarded a known instrument.");
+            return status["scan"];
+        });
         add ("Load a real VST3 into Piano", [this] { rack->load (piano, vstId); },
              [this] { return rack->slotLoaded (piano); }, [this]
         {
             require (rack->hasAssignment (piano), "The loaded instrument has no persistent assignment.");
+            require (static_cast<int> (slotState (*rack, piano)["outputs"]) == 4
+                     && static_cast<int> (slotState (*rack, piano)["mainOutputChannels"]) == 2,
+                     "The real instrument's mandatory auxiliary output bus was not retained.");
             return slotState (*rack, piano);
         });
         add ("Per-musician MIDI offsets and distinct stereo channels", {}, {}, [this]
@@ -304,6 +344,25 @@ private:
             for (int i = 0; i < 6; ++i) if (i != piano) require (peak (readSlot (*rack, i)) == 0, "A piano note leaked into another musician.");
             auto result = object(); put (result, "noteOnSample", 37); put (result, "noteOffSample", 95);
             put (result, "leftPlateau", audio.left[50]); put (result, "rightPlateau", audio.right[50]); return result;
+        });
+        add ("Report an unreadable plug-in without failing the loaded musician", [this]
+        {
+            const auto invalid = output.getChildFile ("Unreadable.vst3");
+            require (invalid.createDirectory().wasOk(), "Cannot create the unreadable scan candidate.");
+            rack->scanFile (invalid);
+        }, [this] { return ! static_cast<bool> (rack->getStatusForUI()["scanning"]); }, [this]
+        {
+            const auto status = rack->getStatusForUI();
+            bool reported = false;
+            if (const auto* entries = status["diagnostics"].getArray())
+                for (const auto& entry : *entries)
+                    reported = reported || (entry["code"].toString() == "scan-empty"
+                        && entry["path"].toString().endsWith ("Unreadable.vst3"));
+            require (reported, "An unreadable native plug-in disappeared without a diagnostic.");
+            require (rack->slotLoaded (piano) && slotState (*rack, piano)["error"].toString().isEmpty(),
+                     "A rejected scan candidate was reported as a failure of the loaded piano.");
+            verifyNote (renderNote (*rack, piano), expectedSample (3, 60, 100, .25f));
+            return status["diagnostics"];
         });
         add ("Change and save the actual plug-in parameter state", {}, {}, [this]
         {

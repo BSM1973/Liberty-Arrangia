@@ -2,11 +2,15 @@
 (function (A) {
   'use strict';
   const e=A.escape, button=A.button, select=A.select, range=A.range;
+  const t=(key,params)=>A.t(key,params), et=(key,params)=>e(t(key,params));
+  const options=values=>A.i18n.options(values);
   const root=document.getElementById('arrangia');
   const dialogRoot=document.getElementById('dialog-root');
   // Each native instance restores its own DAW state, never another WebView's localStorage.
   const store=A.createStore(globalThis.__JUCE__?.backend?{storage:false}:{}); A.store=store;
   const ui={sidebarQuery:'',sidebarGenre:'all',sidebarTempo:'all',sidebarFavorites:false,styleQuery:'',styleGenre:'all',styleTempo:'all',styleMood:'all',styleFavorites:false,presetQuery:'',presetGroup:'All sessions',presetFavorites:false,repeatLength:2,chordDraft:null,toastTimer:null};
+  const library=A.createMusicalBrowser(store,{onChange:()=>render(),beforeLoad:()=>{ui.chordDraft=null;},onLoaded:message=>toast(message),onError:message=>toast(message),onNavigate:tab=>set('activeTab',tab)});
+  A.browser=library; library.bind(root);
   let suppressRender=false, lastFocus=null, dialogKind=null;
   let pluginView=null;
   let lastPluginError='';
@@ -23,11 +27,11 @@
   const tempoOptions=[{value:'all',label:'Any tempo'},{value:'slow',label:'Slow · < 90'},{value:'medium',label:'Medium · 90–130'},{value:'fast',label:'Fast · > 130'}];
   function star(action,value,active,label){return '<button type="button" class="star-button" data-action="'+e(action)+'" data-value="'+e(value)+'" aria-label="'+e(label)+'" title="'+e(label)+'" aria-pressed="'+!!active+'">'+A.icon('star')+'</button>';}
   function renderTransport(s){
-    return '<div class="transport-status" role="group" aria-label="Preview transport">'+
-      button(A.icon('play')+'<span>Play</span>',{action:'preview-toggle',className:'preview-play',raw:true,attrs:'aria-label="Start audio preview" aria-pressed="false"'})+
-      button(A.icon('stop'),{action:'preview-stop',className:'preview-stop',raw:true,attrs:'aria-label="Stop audio preview"',title:'Stop preview and silence all notes'})+
-      '<span class="transport-context"><i class="led" id="transport-led"></i><span id="transport-label">PREVIEW TRANSPORT</span></span>'+
-      '<label class="preview-compact-tempo">BPM<input type="number" min="20" max="300" step="1" data-bind="bpm" aria-label="Preview tempo in BPM" value="'+e(s.bpm)+'"></label></div>';
+    return '<div class="transport-status" role="group" aria-label="'+et('Preview transport')+'">'+
+      button(A.icon('play')+'<span>'+et('Play')+'</span>',{action:'preview-toggle',className:'preview-play',raw:true,attrs:'aria-label="'+et('Start audio preview')+'" aria-pressed="false"'})+
+      button(A.icon('stop'),{action:'preview-stop',className:'preview-stop',raw:true,attrs:'aria-label="'+et('Stop audio preview')+'"',title:t('Stop preview and silence all notes')})+
+      '<span class="transport-context"><i class="led" id="transport-led"></i><span id="transport-label">'+et('PREVIEW TRANSPORT')+'</span></span>'+
+      '<label class="preview-compact-tempo">BPM<input type="number" min="20" max="300" step="1" data-bind="bpm" aria-label="'+et('Preview tempo in BPM')+'" value="'+e(s.bpm)+'"></label></div>';
   }
   function updatePreviewTransport(status){
     const host=store.isEngineConnected();
@@ -38,17 +42,17 @@
       play.disabled=daw||previewStarting;
       play.classList.toggle('active',!!status.playing);
       play.setAttribute('aria-pressed',String(!!status.playing));
-      play.setAttribute('aria-label',daw?'Playback follows the connected DAW':status.playing?'Stop audio preview':'Start audio preview');
-      play.title=daw?'Use the connected DAW transport.':'Play the arrangement with the selected local instruments';
-      play.innerHTML=A.icon(status.playing?'stop':'play')+'<span>'+(daw?'DAW':previewStarting?'Starting':status.playing?'Playing':'Play')+'</span>';
+      play.setAttribute('aria-label',t(daw?'Playback follows the connected DAW':status.playing?'Stop audio preview':'Start audio preview'));
+      play.title=t(daw?'Use the connected DAW transport.':'Play the arrangement with the selected local instruments');
+      play.innerHTML=A.icon(status.playing?'stop':'play')+'<span>'+et(daw?'DAW':previewStarting?'Starting':status.playing?'Playing':'Play')+'</span>';
     }
     const stop=root.querySelector('[data-action="preview-stop"]');
     if(stop)stop.disabled=daw;
     const label=document.getElementById('transport-label');
-    if(label)label.textContent=daw?'DAW TRANSPORT':status.playing?'BAR '+String((Number(status.barIndex)||0)+1).padStart(2,'0')+' · '+String((Number(status.step)||0)+1).padStart(2,'0')+'/16':'PREVIEW TRANSPORT';
+    if(label)label.textContent=daw?t('DAW TRANSPORT'):status.playing?t('BAR')+' '+String((Number(status.barIndex)||0)+1).padStart(2,'0')+' · '+String((Number(status.step)||0)+1).padStart(2,'0')+'/16':t('PREVIEW TRANSPORT');
     root.querySelectorAll('input[data-bind="bpm"]').forEach(input=>{
       input.readOnly=daw;
-      input.title=daw?'Tempo follows the DAW.':'Preview tempo in quarter notes per minute';
+      input.title=t(daw?'Tempo follows the DAW.':'Preview tempo in quarter notes per minute');
       if(daw&&Number.isFinite(status.bpm)&&status.bpm>0)input.value=String(Math.round(status.bpm*100)/100);
     });
   }
@@ -80,12 +84,15 @@
     const sessions=[...A.PRESETS,...(s.snapshots||[])].map(p=>({value:p.id,label:p.name}));
     if(!sessions.some(p=>p.value===s.presetId))sessions.unshift({value:s.presetId||'current',label:s.sessionName});
     const chosen=sessions.find(p=>p.value===s.presetId); if(chosen)chosen.label=s.sessionName;
-    return '<header class="topbar">'+
-      '<div class="brand"><svg class="brand-mark" viewBox="0 0 50 60" fill="none" aria-hidden="true"><path d="M25 1 49 15v30L25 59 1 45V15Z" stroke="currentColor" stroke-width="2.3"/><path d="m13 43 12-29 12 29M17 35h16M1 22h7M42 38h7" stroke="currentColor" stroke-width="2.3"/></svg><div class="brand-copy"><span class="brand-eyebrow">LIBERTY MUSIC SOFTWARE</span><strong class="brand-title">ARRANGIA</strong><span class="brand-subtitle">INTELLIGENT VIRTUAL BAND</span></div></div>'+
-      '<div class="session-area"><div class="session-top">'+select('presetId',sessions,s.presetId,{label:'Session'})+button('Save',{action:'save-session',className:'session-save',title:'Save the current session'})+'</div><div class="session-controls"><span class="meter-label">METER</span>'+select('meter',['4/4','3/4','6/8','5/4','7/8'],s.meter,{attrs:'title="Time signature"'})+select('key',A.KEYS.map(value=>({value,label:value.replace('#','♯').replace('b','♭')})),s.key,{className:'key-field',attrs:'title="Musical key"'})+renderTransport(s)+'</div></div>'+
-      '<div class="header-right"><div class="output-area"><div class="bpm-box"><label class="micro-label" for="preview-tempo">TEMPO / BPM</label><input id="preview-tempo" class="bpm-value" type="number" min="20" max="300" step="1" data-bind="bpm" aria-label="Preview tempo in BPM" value="'+e(s.bpm)+'"></div><div class="header-master">'+range('master.volume','Master',s.master.volume,{min:-60,max:6,step:.1,format:'db',skew:3.214})+'</div><div class="meter-display" aria-label="Audio output meters"><span>L<b class="meter-track"><i id="meter-left"></i></b></span><span>R<b class="meter-track"><i id="meter-right"></i></b></span><i class="clip-led" id="clip-led"></i></div></div><div class="header-actions">'+button('<i class="led '+(s.bandEnabled?'active':'')+'"></i>Band',{action:'toggle',value:'bandEnabled',raw:true,className:'band-button '+(s.bandEnabled?'active':''),attrs:'aria-pressed="'+s.bandEnabled+'"'})+button('✦ Generate',{action:'generate',className:'primary generate-button'})+button(A.icon('refresh')+' Variation',{action:'variation',className:'variation-button',raw:true})+'<span class="seed-label">SEED '+e(s.seed)+'</span></div></div></header>';
+    return `<header class="topbar">
+      <div class="brand"><svg class="brand-mark" viewBox="0 0 50 60" fill="none" aria-hidden="true"><path d="M25 1 49 15v30L25 59 1 45V15Z" stroke="currentColor" stroke-width="2.3"/><path d="m13 43 12-29 12 29M17 35h16M1 22h7M42 38h7" stroke="currentColor" stroke-width="2.3"/></svg><div class="brand-copy"><span class="brand-eyebrow">LIBERTY MUSIC SOFTWARE</span><strong class="brand-title">ARRANGIA</strong><span class="brand-subtitle">${et('INTELLIGENT VIRTUAL BAND')}</span></div></div>
+      <div class="session-area"><div class="session-top">${select('presetId',sessions,s.presetId,{label:t('Session')})}${button(t('Save'),{action:'save-session',className:'session-save',title:t('Save the current session')})}</div><div class="session-controls"><span class="meter-label">${et('METER')}</span>${select('meter',['4/4','3/4','6/8','5/4','7/8'],s.meter,{attrs:'title="'+et('Time signature')+'"'})}${select('key',A.KEYS.map(value=>({value,label:value.replace('#','♯').replace('b','♭')})),s.key,{className:'key-field',attrs:'title="'+et('Musical key')+'"'})}${renderTransport(s)}</div></div>
+      <div class="header-right"><div class="output-area"><div class="bpm-box"><label class="micro-label" for="preview-tempo">TEMPO / BPM</label><input id="preview-tempo" class="bpm-value" type="number" min="20" max="300" step="1" data-bind="bpm" aria-label="${et('Preview tempo in BPM')}" value="${e(s.bpm)}"></div><div class="header-master">${range('master.volume',t('Master'),s.master.volume,{min:-60,max:6,step:.1,format:'db',skew:3.214})}</div><div class="meter-display" aria-label="${et('Audio output meters')}"><span>L<b class="meter-track"><i id="meter-left"></i></b></span><span>R<b class="meter-track"><i id="meter-right"></i></b></span><i class="clip-led" id="clip-led"></i></div></div><div class="header-actions">${button('<i class="led '+(s.bandEnabled?'active':'')+'"></i>'+et('Band'),{action:'toggle',value:'bandEnabled',raw:true,className:'band-button '+(s.bandEnabled?'active':''),attrs:'aria-pressed="'+s.bandEnabled+'"'})}${button('✦ '+t('Generate'),{action:'generate',className:'primary generate-button'})}${button(A.icon('refresh')+' '+et('Variation'),{action:'variation',className:'variation-button',raw:true})}<span class="seed-label">${et('SEED')} ${e(s.seed)}</span></div></div></header>`;
   }
-  function renderTabs(s){return '<nav class="navigation" aria-label="Workspaces"><div class="tabs" role="tablist" aria-label="ARRANGIA workspaces">'+A.TABS.map(tab=>'<button type="button" role="tab" class="tab" id="tab-'+e(tab)+'" aria-selected="'+(s.activeTab===tab)+'" aria-controls="workspace-panel" tabindex="'+(s.activeTab===tab?0:-1)+'" data-action="tab" data-value="'+e(tab)+'">'+e(tab.toUpperCase())+'</button>').join('')+'</div><span class="tagline">THE BAND THAT PLAYS WITH YOU.</span></nav>';}
+  function renderTabs(s){
+    const language=A.i18n.getLanguage();
+    return '<nav class="navigation" aria-label="'+et('Workspaces')+'"><div class="tabs" role="tablist" aria-label="'+et('ARRANGIA workspaces')+'">'+A.TABS.map(tab=>'<button type="button" role="tab" class="tab" id="tab-'+e(tab)+'" aria-selected="'+(s.activeTab===tab)+'" aria-controls="workspace-panel" tabindex="'+(s.activeTab===tab?0:-1)+'" data-action="tab" data-value="'+e(tab)+'">'+et(tab.toUpperCase())+'</button>').join('')+'</div><div class="navigation-tools">'+button(A.icon('plugin')+'<span>'+et('Load a plug-in…')+'</span>',{action:'plugin-dialog',value:s.selectedMusician,raw:true,className:'navigation-plugin-button',attrs:'id="open-instrument-browser" aria-label="'+et('Load an external instrument')+'"'})+'<span class="tagline">'+et('THE BAND THAT PLAYS WITH YOU.')+'</span><div class="language-switch" role="group" aria-label="'+et('Interface language')+'">'+['fr','en'].map(code=>button(code.toUpperCase(),{action:'set-language',value:code,className:language===code?'active':'',title:code==='fr'?'Français':'English',attrs:'aria-label="'+(code==='fr'?'Français':'English')+'" aria-pressed="'+(language===code)+'"'})).join('')+'</div></div></nav>';
+  }
   function filterStyles(s,large){
     const prefix=large?'style':'sidebar'; const q=ui[prefix+'Query'].trim().toLowerCase();
     return allStyles().filter(style=>{
@@ -98,55 +105,51 @@
   }
   function renderStyleCards(s,large){return filterStyles(s,large).map(style=>'<article class="style-card '+(s.styleId===style.id?'selected':'')+'"><button type="button" class="style-card-main" data-action="select-style" data-value="'+e(style.id)+'" aria-label="Apply '+e(style.name)+'"><span class="style-genre">'+e(style.genre)+'</span><strong class="style-name">'+e(style.name)+'</strong><span class="style-meta">'+e(style.bpm)+' BPM · '+e(style.meter)+' · '+e(style.mood)+'</span>'+(large?'<span class="style-description">'+e(style.description)+'</span>':'')+'</button>'+star('favorite-style',style.id,favorite(s.favoriteStyles,style.id),'Favorite '+style.name)+'</article>').join('')||'<p class="empty-state">No matching styles.<br>Try a different search or filter.</p>';}
   function styleFooter(s){return '<footer class="style-footer"><div class="style-navigation">'+button(A.icon('chevronLeft'),{action:'style-prev',className:'icon-button',raw:true,attrs:'aria-label="Previous style"'})+'<span class="current-style">'+e(currentStyle(s).name)+'</span>'+button(A.icon('chevronRight'),{action:'style-next',className:'icon-button',raw:true,attrs:'aria-label="Next style"'})+'</div><p class="style-help">Selecting a style applies its groove to your chords. Tempo is a recommendation; playback uses the host or preview transport.</p></footer>';}
-  function renderStyleBrowser(s,large=false){
-    const prefix=large?'style':'sidebar';
-    return '<section class="panel '+(large?'main-panel styles-panel':'style-sidebar')+'" aria-label="'+(large?'Style Universe':'Style browser')+'"><div class="panel-heading"><div class="heading-copy"><h2>01 / STYLE UNIVERSE</h2><p>50 original musical grooves</p></div>'+star('filter-favorite-styles',prefix,ui[prefix+'Favorites'],'Show favorite styles')+'</div><input type="search" class="style-search" data-ui="'+prefix+'Query" aria-label="'+(large?'Search all styles':'Search styles')+'" placeholder="Search the universe…" value="'+e(ui[prefix+'Query'])+'"><div class="style-filters">'+select('ui.'+prefix+'Genre',genreOptions(),ui[prefix+'Genre'],{attrs:'aria-label="Genre filter"'})+select('ui.'+prefix+'Tempo',tempoOptions,ui[prefix+'Tempo'],{attrs:'aria-label="Tempo filter"'})+(large?select('ui.styleMood',[{value:'all',label:'Every mood'},...Array.from(new Set(allStyles().map(v=>v.mood))).map(v=>({value:v,label:v}))],ui.styleMood,{attrs:'aria-label="Mood filter"'}):'')+'</div><div class="style-list" data-scroll="'+prefix+'-list">'+renderStyleCards(s,large)+'</div>'+styleFooter(s)+'</section>';
-  }
-  function renderChords(s){return '<div class="chord-grid" data-scroll="chords">'+s.bars.map((bar,i)=>'<button type="button" class="chord-card '+(i===s.selectedBar?'selected':'')+'" data-action="select-bar" data-value="'+i+'" aria-label="Edit bar '+(i+1)+': '+e(bar.chord)+'" aria-pressed="'+(i===s.selectedBar)+'"><span class="chord-number">BAR '+String(i+1).padStart(2,'0')+'</span><span class="chord-name">'+e(bar.chord)+'</span><span class="chord-section">'+e(bar.section)+'</span><span class="chord-energy" style="width:'+Math.round((bar.energy||.64)*100)+'%"></span></button>').join('')+'</div>';}
+  function renderStyleBrowser(s,large=false){return large?library.renderPage(s,'styles'):library.renderSidebar(s);}
+  function renderChords(s){return '<div class="chord-grid" data-scroll="chords">'+s.bars.map((bar,i)=>'<button type="button" class="chord-card '+(i===s.selectedBar?'selected':'')+'" data-action="select-bar" data-value="'+i+'" aria-label="'+et('Edit bar {number}: {chord}',{number:i+1,chord:bar.chord})+'" aria-pressed="'+(i===s.selectedBar)+'"><span class="chord-number">'+et('BAR')+' '+String(i+1).padStart(2,'0')+'</span><span class="chord-name">'+e(bar.chord)+'</span><span class="chord-section">'+et(bar.section)+'</span><span class="chord-energy" style="width:'+Math.round((bar.energy||.64)*100)+'%"></span></button>').join('')+'</div>';}
   function renderChordEditor(s){
-    const bar=s.bars[s.selectedBar]||s.bars[0]; const draft=ui.chordDraft==null?bar.chord:ui.chordDraft;
+    const bar=s.bars[s.selectedBar]||s.bars[0],draft=ui.chordDraft==null?bar.chord:ui.chordDraft;
     const beats=Number(s.meter.split('/')[0])||4;
-    return '<section class="chord-editor" aria-label="Chord editor"><div class="edit-bar-head"><strong class="section-kicker">EDIT BAR '+(s.selectedBar+1)+'</strong><span class="edit-bar-state">'+e(bar.section)+' · '+beats+' beats</span></div><div class="chord-input-row"><input type="text" id="chord-input" aria-label="Chord for selected bar" value="'+e(draft)+'" maxlength="24" spellcheck="false" autocomplete="off">'+button('Apply chord',{action:'apply-chord',className:'primary'})+'</div><p class="chord-hint">Triads, sevenths, suspended, 6 / 9 / 11 / 13, diminished and slash chords.</p><div class="chord-options">'+select('bars.'+s.selectedBar+'.section',A.SECTIONS,bar.section,{label:'Section'})+select('ui.repeatLength',[1,2,4,8].map(n=>({value:n,label:n+' '+(n===1?'bar':'bars')})),ui.repeatLength,{label:'Duration'})+button('Repeat',{action:'repeat-bars',title:'Repeat the selected chord for this duration'})+'</div></section>';
+    return `<section class="chord-editor" aria-label="${et('Chord editor')}"><div class="edit-bar-head"><strong class="section-kicker">${et('EDIT BAR {number}',{number:s.selectedBar+1})}</strong><span class="edit-bar-state">${et(bar.section)} · ${et('{count} beats',{count:beats})}</span></div><div class="chord-input-row"><input type="text" id="chord-input" aria-label="${et('Chord for selected bar')}" value="${e(draft)}" maxlength="24" spellcheck="false" autocomplete="off">${button(t('Apply chord'),{action:'apply-chord',className:'primary'})}</div><p class="chord-hint">${et('Triads, sevenths, suspended, 6 / 9 / 11 / 13, diminished and slash chords.')}</p><div class="chord-options">${select('bars.'+s.selectedBar+'.section',options(A.SECTIONS),bar.section,{label:t('Section')})}${select('ui.repeatLength',[1,2,4,8].map(n=>({value:n,label:t(n===1?'{count} bar':'{count} bars',{count:n})})),ui.repeatLength,{label:t('Duration')})}${button(t('Repeat'),{action:'repeat-bars',title:t('Repeat the selected chord for this duration')})}</div></section>`;
   }
-  function renderCompose(s){return '<div class="compose-grid"><section class="panel main-panel compose-panel"><div class="panel-heading"><div class="heading-copy"><h2>02 / SONG ARCHITECT</h2><p>'+s.bars.length+' bars · '+e(s.key)+' tonic · '+e(s.meter)+'</p></div><span class="ready-badge"><i class="led"></i>READY</span></div>'+renderChords(s)+renderChordEditor(s)+'<div class="progression-library">'+select('ui.progression',[{value:'',label:'Choose a musical starting point…'},...A.PROGRESSIONS.map(p=>({value:p.id,label:p.name}))],'',{label:'Progression library'})+'</div></section><aside class="panel chemistry-panel"><div class="panel-heading"><div class="heading-copy"><h2>03 / BAND CHEMISTRY</h2><p>Six musicians. One musical intention.</p></div></div><div class="chemistry-controls">'+range('chemistry.energy','Band energy',s.chemistry.energy)+range('chemistry.interaction','Band interaction',s.chemistry.interaction)+range('chemistry.density','Arrangement density',s.chemistry.density)+'<hr>'+range('chemistry.humanize','Humanize',s.chemistry.humanize)+range('chemistry.complexity','Complexity',s.chemistry.complexity)+range('chemistry.swing','Swing',s.chemistry.swing)+'</div><p class="chemistry-note"><i class="led active"></i><span>Shared accents · harmonic space<br>Controlled, repeatable performance</span></p></aside></div>';}
+  function renderCompose(s){
+    return `<div class="compose-grid"><section class="panel main-panel compose-panel"><div class="panel-heading"><div class="heading-copy"><h2>${et('02 / SONG ARCHITECT')}</h2><p>${et('{count} bars · {key} tonic · {meter}',{count:s.bars.length,key:s.key,meter:s.meter})}</p></div><span class="ready-badge"><i class="led"></i>${et('READY')}</span></div>${renderChords(s)}${renderChordEditor(s)}<div class="progression-library">${select('ui.progression',[{value:'',label:t('Choose a musical starting point…')},...A.PROGRESSIONS.map(p=>({value:p.id,label:t(p.name)}))],'',{label:t('Progression library')})}</div></section><aside class="panel chemistry-panel"><div class="panel-heading"><div class="heading-copy"><h2>${et('03 / BAND CHEMISTRY')}</h2><p>${et('Six musicians. One musical intention.')}</p></div></div><div class="chemistry-controls">${range('chemistry.energy',t('Band energy'),s.chemistry.energy)}${range('chemistry.interaction',t('Band interaction'),s.chemistry.interaction)}${range('chemistry.density',t('Arrangement density'),s.chemistry.density)}<hr>${range('chemistry.humanize',t('Humanize'),s.chemistry.humanize)}${range('chemistry.complexity',t('Complexity'),s.chemistry.complexity)}${range('chemistry.swing',t('Swing'),s.chemistry.swing)}</div><p class="chemistry-note"><i class="led active"></i><span>${et('Shared accents · harmonic space')}<br>${et('Controlled, repeatable performance')}</span></p></aside></div>`;
+  }
   function renderArrange(s){
-    const bar=s.bars[s.selectedBar]; const count=A.MUSICIANS.filter(m=>bar.musicians[m.id]).length;
-    const families=[{value:'inherit',label:'Inherit current style'},...Array.from(new Set(allStyles().map(v=>v.genre))).map(g=>({value:g,label:g}))];
-    return '<section class="panel main-panel arrange-panel"><div class="panel-heading"><div class="heading-copy"><h2>02 / SONG ARCHITECT / ARRANGE</h2><p>Design the ensemble’s journey. Up to 64 bars.</p></div><div class="arrange-bar-count"><span>Bars</span>'+A.number('ui.barCount',s.bars.length,{min:1,max:64})+'</div></div><div class="arrange-body"><div class="arrange-main" data-scroll="arrange-main">'+renderChords(s)+renderChordEditor(s)+'</div><aside class="section-character" data-scroll="section-character"><h3>SECTION CHARACTER</h3><p class="section-description">Editing the selected bar. Copy to its section, then Generate to refresh rhythms.</p>'+select('bars.'+s.selectedBar+'.family',families,bar.family,{label:'Musical family'})+range('bars.'+s.selectedBar+'.energy','Section energy',bar.energy)+'<h4>MUSICIANS IN THIS BAR</h4><div class="section-musicians">'+A.MUSICIANS.map(m=>button(m.name,{action:'toggle',value:'bars.'+s.selectedBar+'.musicians.'+m.id,className:bar.musicians[m.id]?'active':'',attrs:'aria-pressed="'+!!bar.musicians[m.id]+'"'})).join('')+'</div>'+button('Apply to this section',{action:'apply-section',className:'primary'})+button('Remove selected bar',{action:'remove-bar'})+'<div class="section-summary"><strong>'+e(bar.section)+'</strong><p>'+count+' musicians · energy '+Math.round(bar.energy*100)+'%</p></div></aside></div></section>';
+    const bar=s.bars[s.selectedBar],count=A.MUSICIANS.filter(m=>bar.musicians[m.id]).length;
+    const families=[{value:'inherit',label:t('Inherit current style')},...Array.from(new Set(allStyles().map(v=>v.genre))).map(g=>({value:g,label:t(g)}))];
+    return `<section class="panel main-panel arrange-panel"><div class="panel-heading"><div class="heading-copy"><h2>${et('02 / SONG ARCHITECT / ARRANGE')}</h2><p>${et('Design the ensemble’s journey. Up to 64 bars.')}</p></div><div class="arrange-bar-count"><span>${et('Bars')}</span>${A.number('ui.barCount',s.bars.length,{min:1,max:64})}</div></div><div class="arrange-body"><div class="arrange-main" data-scroll="arrange-main">${renderChords(s)}${renderChordEditor(s)}</div><aside class="section-character" data-scroll="section-character"><h3>${et('SECTION CHARACTER')}</h3><p class="section-description">${et('Editing the selected bar. Copy to its section, then Generate to refresh rhythms.')}</p>${select('bars.'+s.selectedBar+'.family',families,bar.family,{label:t('Musical family')})}${range('bars.'+s.selectedBar+'.energy',t('Section energy'),bar.energy)}<h4>${et('MUSICIANS IN THIS BAR')}</h4><div class="section-musicians">${A.MUSICIANS.map(m=>button(t(m.name),{action:'toggle',value:'bars.'+s.selectedBar+'.musicians.'+m.id,className:bar.musicians[m.id]?'active':'',attrs:'aria-pressed="'+!!bar.musicians[m.id]+'"'})).join('')}</div>${button(t('Apply to this section'),{action:'apply-section',className:'primary'})}${button(t('Remove selected bar'),{action:'remove-bar'})}<div class="section-summary"><strong>${et(bar.section)}</strong><p>${et('{count} musicians · energy {energy}%',{count,energy:Math.round(bar.energy*100)})}</p></div></aside></div></section>`;
   }
   function presetCategory(p){return p.group||p.category||'My snapshots';}
   function filteredPresets(s){
     const presets=[...A.PRESETS,...(s.snapshots||[])]; const q=ui.presetQuery.toLowerCase().trim();
     return presets.filter(p=>(ui.presetGroup==='All sessions'||presetCategory(p)===ui.presetGroup||(ui.presetGroup==='My snapshots'&&(s.snapshots||[]).some(x=>x.id===p.id)))&&(!q||(p.name+' '+presetCategory(p)).toLowerCase().includes(q))&&(!ui.presetFavorites||favorite(s.favoritePresets,p.id)));
   }
-  function renderPresets(s){
-    const preset=selectedPreset(s); const style=allStyles().find(v=>v.id===preset.styleId)||currentStyle(s);
-    const groups=['All sessions',...A.PRESET_GROUPS.filter(g=>g!=='All sessions')]; if(!groups.includes('My snapshots'))groups.push('My snapshots');
-    return '<section class="panel main-panel presets-panel"><div class="panel-heading"><div class="heading-copy"><h2>06 / PRESETS / MUSICAL SESSIONS</h2><p>100 factory arrangements plus your own snapshots.</p></div>'+button('Save as…',{action:'save-session',className:'primary'})+'</div><div class="presets-body"><aside class="preset-categories" data-scroll="preset-categories">'+groups.map(group=>'<button type="button" class="preset-category '+(ui.presetGroup===group?'active':'')+'" data-action="preset-group" data-value="'+e(group)+'" aria-pressed="'+(ui.presetGroup===group)+'">'+e(group)+'</button>').join('')+'</aside><div class="preset-browser"><div class="preset-search-row"><input type="search" data-ui="presetQuery" placeholder="Find your next session…" aria-label="Search sessions" value="'+e(ui.presetQuery)+'">'+star('filter-favorite-presets','',ui.presetFavorites,'Show favorite sessions')+'</div><div class="preset-list" data-scroll="preset-list">'+(filteredPresets(s).map(p=>'<button type="button" class="preset-item '+(s.previewPresetId===p.id?'selected':'')+'" data-action="preview-preset" data-value="'+e(p.id)+'" aria-pressed="'+(s.previewPresetId===p.id)+'"><strong>'+e(p.name)+'</strong><small>'+e(presetCategory(p))+'</small></button>').join('')||'<p class="empty-state">No matching sessions.</p>')+'</div></div><aside class="preset-notes"><h3>SESSION NOTES</h3><h4 class="preset-notes-title">'+e(preset.name)+'</h4><p class="preset-notes-description">'+e(preset.description||'Your saved arrangement, musician settings and mixer balance.')+'</p><p class="preset-notes-style">'+e(style.name)+'</p>'+button('Load session',{action:'load-preset',value:preset.id,className:'primary'})+button((favorite(s.favoritePresets,preset.id)?'★':'☆')+' Favorite',{action:'favorite-preset',value:preset.id,attrs:'aria-pressed="'+favorite(s.favoritePresets,preset.id)+'"'})+'<div class="preset-navigation">'+button('‹ Previous',{action:'preset-prev'})+button('Next ›',{action:'preset-next'})+button('Random',{action:'preset-random'})+button('Reset',{action:'reset-session'})+'</div></aside></div></section>';
-  }
-  function renderBandStrips(s){return '<section class="virtual-band" aria-label="Virtual band mixer"><div class="band-row-heading"><div class="band-row-heading-left"><h2>04 / VIRTUAL BAND</h2><p>Internal synths · native plug-in instruments</p></div><span class="ensemble-count">ENSEMBLE / 06</span></div><div class="musician-grid">'+A.MUSICIANS.map(m=>{
-    const part=s.musicians[m.id],prefix='musicians.'+m.id+'.'; const source=part.source==='external'?'MIDI':part.source==='both'?'BOTH':A.pluginOccupied(m.id)?'PLUG':'INT';
-    const sourceLabel=A.PLUGIN_SOURCES.find(item=>item.value===part.source)?.label||part.source;
-    return '<article class="musician-card '+(s.selectedMusician===m.id?'selected':'')+'" data-musician="'+e(m.id)+'"><div class="musician-head"><button type="button" class="musician-select" data-action="select-musician" data-value="'+e(m.id)+'" aria-label="Select '+e(m.name)+'" aria-pressed="'+(s.selectedMusician===m.id)+'"><span class="musician-index">'+e(m.number)+'</span><span class="musician-role">'+e(m.role)+'</span></button><i class="led" data-musician-led="'+e(m.id)+'"></i><button type="button" class="source-badge '+(part.source!=='internal'?'external':'')+'" data-action="edit-musician" data-value="'+e(m.id)+'" title="Output route: '+e(sourceLabel)+'">'+source+'<i></i></button></div>'+A.internalSynthControl(m.id,select(prefix+'tone',m.tones,part.tone,{className:'musician-tone',attrs:'aria-label="'+e(m.name)+' internal instrument tone"'}))+'<div class="musician-buttons">'+button('M',{action:'toggle',value:prefix+'mute',className:part.mute?'active':'',attrs:'aria-label="Mute '+e(m.name)+'" aria-pressed="'+part.mute+'"'})+button('S',{action:'toggle',value:prefix+'solo',className:part.solo?'active':'',attrs:'aria-label="Solo '+e(m.name)+'" aria-pressed="'+part.solo+'"'})+button('FREEZE',{action:'toggle',value:prefix+'freeze',className:'freeze-button '+(part.freeze?'active':''),attrs:'aria-label="Freeze '+e(m.name)+'" aria-pressed="'+part.freeze+'"'})+button(A.icon('refresh'),{action:'regenerate',value:m.id,className:'regenerate-icon',raw:true,attrs:'aria-label="Regenerate '+e(m.name)+'"'})+'</div>'+range(prefix+'level','Level',part.level,{format:'level'})+range(prefix+'pan','Pan',part.pan,{min:-1,max:1,format:'pan'})+A.renderPluginStrip(m.id)+'</article>';
+  function renderPresets(s){return library.renderPage(s,'sessions');}
+  function renderBandStrips(s){return `<section class="virtual-band" aria-label="${et('Virtual band mixer')}"><div class="band-row-heading"><div class="band-row-heading-left"><h2>${et('04 / VIRTUAL BAND')}</h2><p>${et('Internal synths · native plug-in instruments')}</p></div><span class="ensemble-count">${et('ENSEMBLE / 06')}</span></div><div class="musician-grid">`+A.MUSICIANS.map(m=>{
+    const part=s.musicians[m.id],prefix='musicians.'+m.id+'.',name=t(m.name);
+    const source=part.source==='external'?'MIDI':part.source==='both'?'MIDI+':A.pluginOccupied(m.id)?'PLUG':'INT';
+    const sourceLabel=t(A.PLUGIN_SOURCES.find(item=>item.value===part.source)?.label||part.source);
+    return `<article class="musician-card ${s.selectedMusician===m.id?'selected':''}" data-musician="${e(m.id)}"><div class="musician-head"><button type="button" class="musician-select" data-action="select-musician" data-value="${e(m.id)}" aria-label="${et('Select {musician}',{musician:name})}" aria-pressed="${s.selectedMusician===m.id}"><span class="musician-index">${e(m.number)}</span><span class="musician-role">${et(m.role)}</span></button><i class="led" data-musician-led="${e(m.id)}"></i><button type="button" class="source-badge ${part.source!=='internal'?'external':''}" data-action="edit-musician" data-value="${e(m.id)}" title="${et('Output route: {route}',{route:sourceLabel})}">${source}<i></i></button></div>${A.renderPluginStrip(m.id)}${A.internalSynthControl(m.id,select(prefix+'tone',options(m.tones),part.tone,{className:'musician-tone',attrs:'aria-label="'+et('{musician} internal instrument tone',{musician:name})+'"'}))}<div class="musician-buttons">${button('M',{action:'toggle',value:prefix+'mute',className:part.mute?'active':'',attrs:'aria-label="'+et('Mute {musician}',{musician:name})+'" aria-pressed="'+part.mute+'"'})}${button('S',{action:'toggle',value:prefix+'solo',className:part.solo?'active':'',attrs:'aria-label="'+et('Solo {musician}',{musician:name})+'" aria-pressed="'+part.solo+'"'})}${button(t('FREEZE'),{action:'toggle',value:prefix+'freeze',className:'freeze-button '+(part.freeze?'active':''),attrs:'aria-label="'+et('Freeze {musician}',{musician:name})+'" aria-pressed="'+part.freeze+'"'})}${button(A.icon('refresh'),{action:'regenerate',value:m.id,className:'regenerate-icon',raw:true,attrs:'aria-label="'+et('Regenerate {musician}',{musician:name})+'"'})}</div>${range(prefix+'level',t('Level'),part.level,{format:'level'})}${range(prefix+'pan',t('Pan'),part.pan,{min:-1,max:1,format:'pan'})}</article>`;
     }).join('')+'</div></section>';}
   function renderMain(s){switch(s.activeTab){case 'arrange':return renderArrange(s);case 'band':return A.renderBand(s);case 'performance':return A.renderPerformance(s);case 'styles':return renderStyleBrowser(s,true);case 'presets':return renderPresets(s);case 'mixer':return A.renderMixer(s);case 'settings':return A.renderSettings(s);default:return renderCompose(s);}}
-  function rememberFocus(){const element=document.activeElement;if(!root.contains(element))return null;const item={};for(const attr of ['data-ui','data-bind','id','data-action','data-value'])if(element.hasAttribute(attr))item[attr]=element.getAttribute(attr);if(item['data-bind'])item.instance=[...root.querySelectorAll('[data-bind]')].filter(v=>v.dataset.bind===item['data-bind']).indexOf(element);if('selectionStart'in element){try{item.start=element.selectionStart;item.end=element.selectionEnd;}catch{}}return item;}
-  function restoreFocus(info){if(!info)return;const attr=info['data-ui']?'data-ui':info['data-bind']?'data-bind':info.id?'id':info['data-action']?'data-action':null;if(!attr)return;let elements=[...root.querySelectorAll('['+attr+']')];let matches=elements.filter(v=>v.getAttribute(attr)===info[attr]&&(!info['data-value']||v.getAttribute('data-value')===info['data-value']));let el=matches[info.instance||0]||matches[0];if(el){el.focus({preventScroll:true});if(info.start!=null&&el.setSelectionRange){try{el.setSelectionRange(info.start,info.end);}catch{}}}}
+  function rememberFocus(){const element=document.activeElement;if(!root.contains(element))return null;const item={};for(const attr of ['data-ui','data-bind','id','data-action','data-value'])if(element.hasAttribute(attr))item[attr]=element.getAttribute(attr);if(item['data-bind'])item.instance=[...root.querySelectorAll('[data-bind]')].filter(v=>v.dataset.bind===item['data-bind']).indexOf(element);item.browserSurface=element.closest('[data-browser-surface]')?.dataset.browserSurface;if('selectionStart'in element){try{item.start=element.selectionStart;item.end=element.selectionEnd;}catch{}}return item;}
+  function restoreFocus(info){if(!info)return;const attr=info['data-ui']?'data-ui':info['data-bind']?'data-bind':info.id?'id':info['data-action']?'data-action':null;if(!attr)return;let elements=[...root.querySelectorAll('['+attr+']')];let matches=elements.filter(v=>v.getAttribute(attr)===info[attr]&&(!info['data-value']||v.getAttribute('data-value')===info['data-value'])&&(!info.browserSurface||v.closest('[data-browser-surface]')?.dataset.browserSurface===info.browserSurface));let el=matches[info.instance||0]||matches[0];if(el){el.focus({preventScroll:true});if(info.start!=null&&el.setSelectionRange){try{el.setSelectionRange(info.start,info.end);}catch{}}}}
   function render(options={}){
     const focus=options.focus===false?null:rememberFocus(); const scroll={};root.querySelectorAll('[data-scroll]').forEach(el=>{scroll[el.dataset.scroll]={top:el.scrollTop,left:el.scrollLeft};});
     const state=store.getState();root.innerHTML=renderHeader(state)+renderTabs(state)+'<div class="workspace"><div class="main-grid">'+renderStyleBrowser(state)+'<div id="workspace-panel" role="tabpanel" aria-labelledby="tab-'+e(state.activeTab)+'" tabindex="-1">'+renderMain(state)+'</div></div>'+renderBandStrips(state)+'</div>';
     root.querySelectorAll('[data-scroll]').forEach(el=>{const value=scroll[el.dataset.scroll];if(value){el.scrollTop=value.top;el.scrollLeft=value.left;}});restoreFocus(focus);
     playbackMarker=null;A.updateTelemetry?.(lastTelemetry);updatePreviewTransport();
   }
-  function toast(message){const el=document.getElementById('toast');clearTimeout(ui.toastTimer);el.textContent=message;el.classList.add('visible');ui.toastTimer=setTimeout(()=>el.classList.remove('visible'),3200);}
+  function toast(message){const el=document.getElementById('toast');clearTimeout(ui.toastTimer);el.textContent=A.message(message);el.classList.add('visible');ui.toastTimer=setTimeout(()=>el.classList.remove('visible'),3200);}
   A.notify=toast;
   function updateRanges(path,value){root.querySelectorAll('input[type=range][data-bind]').forEach(input=>{if(input.dataset.bind===path){A.writeRange(input,value);const formatted=A.formatValue(value,input.dataset.format);input.setAttribute('aria-valuetext',formatted);const output=input.parentElement.querySelector('output');if(output)output.textContent=formatted;}});}
   function set(path,value){return store.set(path,value);}
   function setUI(name,value){ui[name]=value;render();}
   function batch(fn){suppressRender=true;try{return fn();}finally{suppressRender=false;render();}}
   function changeBarCount(value){const s=store.getState(),count=Math.max(1,Math.min(64,Math.round(num(value,s.bars.length))));const bars=structuredClone(s.bars);while(bars.length<count)bars.push(structuredClone(bars[bars.length-1]));bars.length=count;batch(()=>{set('bars',bars);set('selectedBar',Math.min(s.selectedBar,count-1));});ui.chordDraft=null;render();}
-  function applyChord(){const input=document.getElementById('chord-input');if(!input)return;const chord=input.value.trim();let parsed;try{parsed=A.parseChord(chord);}catch{parsed=null;}if(!parsed||parsed.valid===false){input.setAttribute('aria-invalid','true');toast('Enter a valid chord, for example C, Am7, Dsus4 or G/B.');input.focus();return;}const s=store.getState();ui.chordDraft=null;set('bars.'+s.selectedBar+'.chord',chord);toast('Bar '+(s.selectedBar+1)+' · '+chord);}
-  function saveDialog(){lastFocus=document.activeElement;dialogKind='save';const s=store.getState();dialogRoot.innerHTML='<div class="dialog-backdrop"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><h2 id="dialog-title">Save musical session</h2><p>Keep this arrangement, its musician settings and mixer balance as your own snapshot. Hosted plug-in states are saved in the native host project.</p><label class="field" for="snapshot-name"><span class="field-label">Session name</span><input type="text" id="snapshot-name" maxlength="100" value="'+e(s.sessionName)+'" autocomplete="off"></label><div class="dialog-actions">'+button('Cancel',{action:'close-dialog'})+button('Save session',{action:'confirm-save',className:'primary'})+'</div></section></div>';const input=document.getElementById('snapshot-name');input.focus();input.select();}
+  function applyChord(){const input=document.getElementById('chord-input');if(!input)return;const chord=input.value.trim();let parsed;try{parsed=A.parseChord(chord);}catch{parsed=null;}if(!parsed||parsed.valid===false){input.setAttribute('aria-invalid','true');toast('Enter a valid chord, for example C, Am7, Dsus4 or G/B.');input.focus();return;}const s=store.getState();ui.chordDraft=null;set('bars.'+s.selectedBar+'.chord',chord);toast(t('Bar {number} · {chord}',{number:s.selectedBar+1,chord}));}
+  function saveDialog(){lastFocus=document.activeElement;dialogKind='save';const s=store.getState();dialogRoot.innerHTML='<div class="dialog-backdrop"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><h2 id="dialog-title">'+et('Save musical session')+'</h2><p>'+et('Keep this arrangement, its musician settings and mixer balance as your own snapshot. Hosted plug-in states are saved in the native host project.')+'</p><label class="field" for="snapshot-name"><span class="field-label">'+et('Session name')+'</span><input type="text" id="snapshot-name" maxlength="100" value="'+e(s.sessionName)+'" autocomplete="off"></label><div class="dialog-actions">'+button(t('Cancel'),{action:'close-dialog'})+button(t('Save session'),{action:'confirm-save',className:'primary'})+'</div></section></div>';const input=document.getElementById('snapshot-name');input.focus();input.select();}
   function closeDialog(){const pluginMusician=pluginView?.musician;dialogRoot.innerHTML='';dialogKind=null;pluginView=null;if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true});else if(pluginMusician)root.querySelector('[data-action="plugin-dialog"][data-value="'+pluginMusician+'"]')?.focus({preventScroll:true});else root.querySelector('[data-action="save-session"]')?.focus({preventScroll:true});}
   function paintPluginDialog(initialFocus=false){
     if(dialogKind!=='plugins'||!pluginView)return;
@@ -166,12 +169,20 @@
   }
   function pluginDialog(id){
     if(!A.MUSICIANS.some(m=>m.id===id))return;
-    lastFocus=document.activeElement;dialogKind='plugins';pluginView={musician:id,query:'',format:'all',selectedId:''};
+    lastFocus=document.activeElement;dialogKind='plugins';pluginView={musician:id,query:'',format:'all',manufacturer:'all',selectedId:'',diagnosticsOpen:false};
     paintPluginDialog(true);
     if(A.plugins.isAvailable())A.plugins.request('host-plugins-refresh');
   }
   function pluginCommand(action,payload){const result=A.plugins.request(action,payload);if(!result.sent)toast(result.message);}
-  function resetDialog(){lastFocus=document.activeElement;dialogKind='reset';dialogRoot.innerHTML='<div class="dialog-backdrop"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><h2 id="dialog-title">Reset the current session?</h2><p>Return to the first arrangement. Save a snapshot first if you want to keep your current changes.</p><div class="dialog-actions">'+button('Cancel',{action:'close-dialog'})+button('Reset session',{action:'confirm-reset',className:'primary'})+'</div></section></div>';dialogRoot.querySelector('button').focus();}
+  function exportPluginDiagnostics(){
+    const bytes=new TextEncoder().encode(JSON.stringify(A.pluginDiagnosticReport(),null,2));
+    const filename='ARRANGIA-plugin-diagnostic.json';
+    if(A.nativeHost){A.nativeHost.exportFile(filename,bytes);return;}
+    const url=URL.createObjectURL(new Blob([bytes],{type:'application/json'}));
+    const link=document.createElement('a');link.href=url;link.download=filename;link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),2000);
+  }
+  function resetDialog(){lastFocus=document.activeElement;dialogKind='reset';dialogRoot.innerHTML='<div class="dialog-backdrop"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><h2 id="dialog-title">'+et('Reset the current session?')+'</h2><p>'+et('Return to the first arrangement. Save a snapshot first if you want to keep your current changes.')+'</p><div class="dialog-actions">'+button(t('Cancel'),{action:'close-dialog'})+button(t('Reset session'),{action:'confirm-reset',className:'primary'})+'</div></section></div>';dialogRoot.querySelector('button').focus();}
   function exportState(){if(A.nativeHost){A.nativeHost.exportFile('ARRANGIA-session.json',new TextEncoder().encode(store.serialize()));return;}const blob=new Blob([store.serialize()],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='ARRANGIA-session.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);toast('Session exported.');}
   function exportMIDI(){
     const bytes=A.exportMIDI(store.getState());
@@ -183,30 +194,34 @@
   }
   function importState(){if(A.nativeHost){A.nativeHost.importSession();return;}const input=document.createElement('input');input.type='file';input.accept='.json,application/json';input.addEventListener('change',async()=>{const file=input.files?.[0];if(!file)return;if(file.size>8*1024*1024){toast('Choose an ARRANGIA session smaller than 8 MB.');return;}try{const result=store.restore(await file.text());if(result===false)throw new Error('Invalid session');ui.chordDraft=null;render();toast('Session restored.');}catch{toast('This file is not a valid ARRANGIA session.');}});input.click();}
   const actions={
+    'set-language'(language){if(language==='fr'||language==='en')A.i18n.setLanguage(language);},
     'preview-toggle':togglePreview,
     'preview-stop':stopTransport,
     tab(value){if(A.TABS.includes(value)){ui.chordDraft=null;set('activeTab',value);}},
     'select-bar'(value){ui.chordDraft=null;set('selectedBar',Number(value));},
     'apply-chord':applyChord,
-    'repeat-bars'(){const s=store.getState();const bar=s.bars[s.selectedBar];const count=Number(ui.repeatLength)||2;const bars=structuredClone(s.bars);for(let n=0;n<count&&s.selectedBar+n<64;n++)bars[s.selectedBar+n]=structuredClone(bar);set('bars',bars);toast('Chord repeated across '+count+' bars.');},
-    'apply-section'(){const s=store.getState();const selected=s.bars[s.selectedBar];const bars=s.bars.map(b=>b.section===selected.section?{...b,energy:selected.energy,family:selected.family,musicians:structuredClone(selected.musicians)}:b);set('bars',bars);toast('Character applied to '+selected.section.toLowerCase()+'.');},
+    'repeat-bars'(){const s=store.getState();const bar=s.bars[s.selectedBar];const count=Number(ui.repeatLength)||2;const bars=structuredClone(s.bars);for(let n=0;n<count&&s.selectedBar+n<64;n++)bars[s.selectedBar+n]=structuredClone(bar);set('bars',bars);toast(t('Chord repeated across {count} bars.',{count}));},
+    'apply-section'(){const s=store.getState();const selected=s.bars[s.selectedBar];const bars=s.bars.map(b=>b.section===selected.section?{...b,energy:selected.energy,family:selected.family,musicians:structuredClone(selected.musicians)}:b);set('bars',bars);toast(t('Character applied to {section}.',{section:t(selected.section)}));},
     'remove-bar'(){const s=store.getState();if(s.bars.length<=1){toast('An arrangement needs at least one bar.');return;}const bars=s.bars.filter((_,i)=>i!==s.selectedBar);ui.chordDraft=null;batch(()=>{set('selectedBar',Math.min(s.selectedBar,bars.length-1));set('bars',bars);});},
     toggle(path){set(path,!read(store.getState(),path));},
-    generate(){store.generate();toast('Arrangement pattern generated · seed '+store.getState().seed);},
-    variation(){store.generate({variation:true});toast('New variation · seed '+store.getState().seed);},
-    regenerate(value){const s=store.getState(),id=value||s.selectedMusician;if(s.musicians[id]?.freeze){toast('Unfreeze this musician before regenerating its part.');return;}store.generate({variation:true,musician:id});toast((A.MUSICIANS.find(x=>x.id===id)?.name||'Musician')+' pattern regenerated.');},
+    generate(){store.generate();toast(t('Arrangement pattern generated · seed {seed}',{seed:store.getState().seed}));},
+    variation(){store.generate({variation:true});toast(t('New variation · seed {seed}',{seed:store.getState().seed}));},
+    regenerate(value){const s=store.getState(),id=value||s.selectedMusician;if(s.musicians[id]?.freeze){toast('Unfreeze this musician before regenerating its part.');return;}store.generate({variation:true,musician:id});toast(t('{musician} pattern regenerated.',{musician:t(A.MUSICIANS.find(x=>x.id===id)?.name||'Musician')}));},
     'select-musician'(id){set('selectedMusician',id);},
     'edit-musician'(id){batch(()=>{set('selectedMusician',id);set('activeTab','band');});},
     'plugin-dialog':pluginDialog,
     'plugin-select'(id){if(!pluginView)return;pluginView.selectedId=id;paintPluginDialog();},
     'plugin-refresh'(){pluginCommand('host-plugins-refresh');},
     'plugin-scan'(){pluginCommand('host-plugins-scan');},
+    'plugin-cancel-scan'(){pluginCommand('host-plugins-cancel');},
+    'plugin-toggle-diagnostics'(){if(pluginView){pluginView.diagnosticsOpen=!pluginView.diagnosticsOpen;paintPluginDialog();}},
+    'plugin-export-diagnostics':exportPluginDiagnostics,
     'plugin-browse'(id){pluginCommand('host-plugin-browse',{musician:id});},
     'plugin-load'(id){if(pluginView)pluginCommand('host-plugin-load',{musician:id,pluginId:pluginView.selectedId});},
     'plugin-editor'(id){pluginCommand('host-plugin-editor',{musician:id});},
     'plugin-remove'(id){pluginCommand('host-plugin-remove',{musician:id});},
     'plugin-bypass'(id){pluginCommand('host-plugin-bypass',{musician:id,bypassed:!A.plugins.getSlot(id).bypassed});},
-    'select-style'(id){store.applyStyle(id);toast(currentStyle(store.getState()).name+' selected.');},
+    'select-style'(id){store.applyStyle(id);toast(t('{name} selected.',{name:currentStyle(store.getState()).name}));},
     'favorite-style'(id){const list=store.getState().favoriteStyles||[];set('favoriteStyles',favorite(list,id)?list.filter(x=>x!==id):[...list,id]);},
     'filter-favorite-styles'(prefix){setUI(prefix+'Favorites',!ui[prefix+'Favorites']);},
     'style-prev'(){cycleStyle(-1);},'style-next'(){cycleStyle(1);},
@@ -218,7 +233,7 @@
     'preset-prev'(){cyclePreset(-1);},'preset-next'(){cyclePreset(1);},
     'preset-random'(){const s=store.getState(),list=filteredPresets(s);if(list.length)set('previewPresetId',list[Math.floor(Math.random()*list.length)].id);},
     'save-session':saveDialog,
-    'confirm-save'(){const name=document.getElementById('snapshot-name')?.value.trim();if(!name){document.getElementById('snapshot-name')?.focus();return;}try{store.saveSnapshot(name);closeDialog();toast('Session saved: '+name);}catch(error){toast(error.message||'Unable to save session.');}},
+    'confirm-save'(){const name=document.getElementById('snapshot-name')?.value.trim();if(!name){document.getElementById('snapshot-name')?.focus();return;}try{store.saveSnapshot(name);closeDialog();toast(t('Session saved: {name}',{name}));}catch(error){toast(error.message||'Unable to save session.');}},
     'close-dialog':closeDialog,
     'reset-session':resetDialog,
     'confirm-reset'(){stopTransport();ui.chordDraft=null;store.reset();closeDialog();toast('First session restored.');},
@@ -248,13 +263,25 @@
   dialogRoot.addEventListener('change',event=>{
     if(dialogKind!=='plugins')return;
     const input=event.target;
-    if(input.id==='plugin-format'){pluginView.format=input.value;paintPluginDialog();}
+    if(input.id==='plugin-format'||input.id==='plugin-manufacturer'){pluginView[input.id==='plugin-format'?'format':'manufacturer']=input.value;paintPluginDialog();}
+    if(input.id==='plugin-musician'&&A.MUSICIANS.some(m=>m.id===input.value)){pluginView.musician=input.value;paintPluginDialog();}
     if(input.dataset.pluginRoute===pluginView.musician){
       set('musicians.'+pluginView.musician+'.source',input.value);
     }
   });
   document.addEventListener('keydown',event=>{
-    if(dialogKind){if(event.key==='Escape'){event.preventDefault();closeDialog();return;}if(event.key==='Enter'&&dialogKind==='save'&&event.target.id==='snapshot-name'){event.preventDefault();actions['confirm-save']();return;}if(event.key==='Tab'){const elements=[...dialogRoot.querySelectorAll('button,input,select,[tabindex="0"]')].filter(el=>!el.matches(':disabled'));const first=elements[0],last=elements[elements.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}return;}
+    if(dialogKind){
+      const item=event.target.closest('[data-action="plugin-select"]');
+      if(dialogKind==='plugins'&&item){
+        if(event.key==='Enter'){event.preventDefault();pluginView.selectedId=item.dataset.value;actions['plugin-load'](pluginView.musician);return;}
+        const keys=['ArrowDown','ArrowUp','Home','End'];
+        if(keys.includes(event.key)){
+          event.preventDefault();const items=[...dialogRoot.querySelectorAll('[data-action="plugin-select"]')];
+          const index=items.indexOf(item), next=event.key==='Home'?0:event.key==='End'?items.length-1:Math.max(0,Math.min(items.length-1,index+(event.key==='ArrowDown'?1:-1)));
+          const id=items[next]?.dataset.value;if(id){pluginView.selectedId=id;paintPluginDialog();const target=[...dialogRoot.querySelectorAll('[data-action="plugin-select"]')].find(el=>el.dataset.value===id);target?.focus({preventScroll:true});target?.scrollIntoView({block:'nearest'});}return;
+        }
+      }
+      if(event.key==='Escape'){event.preventDefault();closeDialog();return;}if(event.key==='Enter'&&dialogKind==='save'&&event.target.id==='snapshot-name'){event.preventDefault();actions['confirm-save']();return;}if(event.key==='Tab'){const elements=[...dialogRoot.querySelectorAll('button,input,select,[tabindex="0"]')].filter(el=>!el.matches(':disabled'));const first=elements[0],last=elements[elements.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}return;}
     if(event.target.id==='chord-input'&&event.key==='Enter'){event.preventDefault();applyChord();return;}
     if(event.target.getAttribute('role')==='tab'){
       const i=A.TABS.indexOf(event.target.dataset.value);let n;
@@ -265,10 +292,13 @@
     const step=event.target.closest('[data-action="step"]');if(step&&['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();const[lane,index]=step.dataset.value.split(':');const value=store.getState().patterns[lane][Number(index)];set('patterns.'+lane+'.'+index,Math.max(0,Math.min(127,value+(event.key==='ArrowUp'?8:-8))));}
   });
   store.subscribe(()=>{if(!suppressRender){render();paintPluginDialog();}});
+  let pluginSlotsKey='';
   A.plugins.subscribe(snapshot=>{
     if(snapshot.error&&snapshot.error!==lastPluginError)toast(snapshot.error);
     lastPluginError=snapshot.error;
-    render();paintPluginDialog();
+    const key=JSON.stringify(snapshot.slots);
+    if(key!==pluginSlotsKey){pluginSlotsKey=key;render();}
+    paintPluginDialog();
   });
   // The host and the preview use the same display path; meters measure audio.
   A.updateTelemetry=(values={})=>{
@@ -296,6 +326,11 @@
     updatePreviewTransport();
   });
   window.addEventListener('pagehide',stopPreview);
+  window.addEventListener('arrangia:language',()=>{
+    root.setAttribute('aria-label',t('ARRANGIA music arranger'));
+    render();paintPluginDialog();
+  });
+  root.setAttribute('aria-label',t('ARRANGIA music arranger'));
   A.render=render;
   A.ui=ui;
   render();

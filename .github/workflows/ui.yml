@@ -47,6 +47,7 @@ jobs:
           CHROMIUM_PATH: /usr/bin/google-chrome
         run: node tests/audio-browser.cjs
       - name: Verify the hosted instrument chooser and native command contract
+        if: ${{ !cancelled() && steps.build_ui.outcome == 'success' && steps.browser_driver.outcome == 'success' }}
         env:
           CHROMIUM_PATH: /usr/bin/google-chrome
         run: node tests/plugins-browser.cjs

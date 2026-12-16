@@ -61,8 +61,9 @@ test('native score cache changes for harmony and patterns, without rebuilding fo
 });
 
 test('JUCE bridge restores native state, rejects stale echoes and sends score changes once', () => {
-  const listeners = new Map(), commands = [], notifications = [];
+  const listeners = new Map(), uiListeners = new Map(), commands = [], notifications = [];
   const context = vm.createContext({ structuredClone, console, Date, setTimeout, clearTimeout,
+    addEventListener: (name, listener) => uiListeners.set(name, listener),
     btoa: binary => Buffer.from(binary, 'binary').toString('base64'),
     __JUCE__: { initialisationData: { arrangiaHost: [{ standalone: true }] }, backend: {
       emitEvent: (name, value) => commands.push({ name, value }),
@@ -90,6 +91,15 @@ test('JUCE bridge restores native state, rejects stale echoes and sends score ch
   assert.equal(commands.length, 2);
   assert.equal(commands.at(-1).value.action, 'host-plugins-refresh', 'initial restore requests native plug-in capabilities');
   assert.equal(commands.at(-1).value.state, undefined, 'host restore must not echo a state command');
+  const sessionBeforeLanguage = api.store.serialize();
+  uiListeners.get('arrangia:language')({ detail: { language: 'en' } });
+  assert.equal(commands.at(-1).value.action, 'set-language');
+  assert.equal(commands.at(-1).value.payload.language, 'en');
+  assert.equal(commands.at(-1).value.state, undefined, 'language preferences have no musical session payload');
+  assert.equal(api.store.serialize(), sessionBeforeLanguage);
+  const countBeforeInvalidLanguage = commands.length;
+  uiListeners.get('arrangia:language')({ detail: { language: '../../../other' } });
+  assert.equal(commands.length, countBeforeInvalidLanguage, 'unsupported languages do not reach native persistence');
   listeners.get('arrangia:plugins')({ supported: true, formats: ['VST3'], catalog: [], scanning: false,
     slots: { piano: { status: 'ready', name: 'Native test instrument', format: 'VST3', hasEditor: true } } });
   assert.equal(api.plugins.getSlot('piano').name, 'Native test instrument');

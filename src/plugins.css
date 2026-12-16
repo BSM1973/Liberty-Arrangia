@@ -1,8 +1,15 @@
 /* Native instrument slots use the same copper surface and type hierarchy. */
 .internal-synth-control{border:0;padding:0;margin:0;min-width:0;opacity:.46}
 .internal-synth-control select,.internal-synth-control input{cursor:not-allowed}
-.musician-card{height:278px}
-.musician-plugin-row{display:flex;align-items:center;gap:9px;margin-top:13px;padding-top:10px;border-top:1px solid #44434a;min-width:0}
+.musician-card{height:300px}
+.musician-plugin-row{display:flex;align-items:center;gap:10px;margin-top:6px;margin-bottom:8px;min-width:0}
+.musician-card .musician-plugin-row{display:grid;grid-template-columns:minmax(0,1fr);gap:5px}
+.musician-card .musician-plugin-button{width:100%;justify-content:center}
+.musician-card .musician-plugin-summary.plugin-state-empty{display:none}
+.musician-card .musician-plugin-summary{min-height:25px}
+.navigation-plugin-button{height:32px;min-height:32px;white-space:nowrap;gap:7px;padding:5px 10px;font-size:11px;color:var(--gold);border-color:#80603f}
+.navigation-plugin-button .icon{height:16px;width:16px}
+.navigation-tools{gap:12px}
 .musician-plugin-row .musician-plugin-button{min-height:29px;height:29px;flex-shrink:0;padding:4px 8px;gap:5px;font-size:11px;color:var(--gold);border-color:#70563c}
 .musician-plugin-button .icon{width:14px;height:14px}
 .musician-plugin-summary{display:flex;align-items:center;gap:6px;min-width:0;font-size:10px;line-height:1.35;color:var(--muted)}
@@ -51,10 +58,10 @@
 .plugin-library-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
 .plugin-library-heading h3{margin:0;font-size:10px;letter-spacing:1.8px;font-weight:700;color:var(--copper)}
 .plugin-library-heading>span{font-size:11px;color:var(--muted);line-height:1.4;text-align:right}
-.plugin-library-tools{display:grid;grid-template-columns:minmax(150px,1fr) 108px auto auto 34px;gap:8px;margin-bottom:11px}
+.plugin-library-tools{display:grid;grid-template-columns:minmax(140px,1fr) minmax(120px,180px) 100px;gap:8px;margin-bottom:11px}
 .plugin-library-tools input[type=search],.plugin-library-tools select{height:35px;min-height:35px;font-size:11px;padding:7px 10px;width:100%}
-.plugin-library-tools .button{height:35px;min-height:35px;font-size:11px;padding:6px 11px;white-space:nowrap}
-.plugin-library-tools .icon-button{width:34px;padding:6px}
+.plugin-library-actions .button{height:35px;min-height:35px;font-size:11px;padding:6px 11px;white-space:nowrap}
+.plugin-library-actions .icon-button{width:34px;padding:6px}
 .plugin-library-tools input:disabled,.plugin-library-tools select:disabled{opacity:.45;cursor:not-allowed}
 .plugin-catalog-list{list-style:none;padding:0 4px 0 0;margin:0;min-height:112px;max-height:240px;overflow:auto;border:1px solid #3d424b;border-radius:7px;background:#1a1e23}
 .plugin-catalog-list>li{padding:0;margin:0}
@@ -78,5 +85,54 @@
 .plugin-selection span{font-size:10px;color:var(--muted);overflow-wrap:anywhere}
 .plugin-dialog .plugin-session-note{font-size:10px;line-height:1.6;margin:0;color:#a49b8f}
 .plugin-dialog-footer>.button{min-height:41px;padding:8px 16px;font-size:12px;flex-shrink:0}
-@media(max-width:1060px){.musician-card{height:273px}}
-@media(max-width:760px){.musician-card{height:262px}.musician-plugin-row{gap:6px}.musician-plugin-row .musician-plugin-button{font-size:10px;padding:4px 6px;gap:4px}.musician-plugin-summary strong{font-size:9px}.musician-plugin-summary small{font-size:8px}.musician-plugin-summary>.plugin-status-dot{display:none}.dialog.plugin-dialog{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);padding:18px}.dialog-backdrop:has(.plugin-dialog){padding:12px}.plugin-dialog .plugin-dialog-heading h2{font-size:20px}.plugin-dialog #plugin-dialog-description{font-size:11px;margin-bottom:13px}.plugin-current{padding:12px}.plugin-current-copy>strong{font-size:15px}.plugin-slot-icon{flex-basis:33px;height:38px}.plugin-state-badge{font-size:9px;padding:5px 6px}.plugin-current-actions{gap:6px}.plugin-current-actions .button{font-size:10px;padding:5px 8px}.plugin-current-actions #plugin-remove{margin-left:0}.plugin-route{grid-template-columns:1fr;gap:8px;margin-top:12px}.plugin-library-tools{grid-template-columns:minmax(100px,1fr) 96px 34px;gap:7px}.plugin-library-tools #plugin-search{grid-column:1/3}.plugin-library-tools #plugin-refresh{grid-column:3;grid-row:1}.plugin-library-tools #plugin-format{grid-column:1;grid-row:2}.plugin-library-tools #plugin-scan{grid-column:2;grid-row:2}.plugin-library-tools #plugin-browse{grid-column:3;grid-row:2;grid-column:3;width:34px;padding:6px 0;font-size:0}.plugin-library-tools #plugin-browse::after{content:'…';font-size:18px}.plugin-catalog-list{max-height:200px}.plugin-dialog-footer{align-items:stretch;gap:10px;margin-top:13px;padding-top:12px;flex-direction:column}.plugin-dialog-footer>.button{min-height:37px}.plugin-dialog .plugin-session-note{font-size:9px}.plugin-library-heading{align-items:flex-start}.plugin-library-heading>span{font-size:10px}}
+
+.plugin-target{display:flex;align-items:center;gap:14px;margin-bottom:12px}
+.plugin-target label{color:var(--muted);font-size:12px}
+.plugin-target select{min-width:190px;height:34px;min-height:34px;font-size:12px}
+.plugin-load-steps{display:flex;gap:25px;list-style:decimal inside;padding:0;margin:0 0 15px;color:var(--gold);font-size:11px;line-height:1.55}
+.plugin-load-steps li{flex:1;min-width:0}
+.plugin-library-actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.plugin-library-actions #plugin-refresh{margin-left:auto}
+.plugin-scan-progress{border:1px solid #514636;border-radius:6px;padding:10px 12px;margin-bottom:12px;background:#282722;min-width:0}
+.plugin-scan-progress>div{display:flex;justify-content:space-between;gap:12px;font-size:11px;line-height:1.5}
+.plugin-scan-progress strong{color:var(--gold);font-weight:500}
+.plugin-scan-progress span{color:var(--muted)}
+.plugin-scan-progress progress{width:100%;height:5px;display:block;margin:9px 0;accent-color:var(--copper)}
+.plugin-scan-progress small{font-size:10px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+.plugin-diagnostics-toggle{margin-top:9px}
+.plugin-diagnostics-toggle .button{font-size:10px;height:28px;min-height:28px;padding:4px 9px;color:var(--muted)}
+.plugin-diagnostics{background:#1c2025;border:1px solid #3e424b;border-radius:7px;padding:14px;margin-top:8px;min-width:0;overflow-wrap:anywhere}
+.plugin-dialog .plugin-diagnostics p,.plugin-diagnostics li{font-size:11px;line-height:1.6;margin:0 0 7px}
+.plugin-diagnostics h4{font-size:10px;letter-spacing:1px;margin:14px 0 8px;color:var(--copper)}
+.plugin-diagnostics ul{padding-left:17px;margin:0}
+.plugin-diagnostic-items{list-style:none;padding-left:0!important;max-height:210px;overflow:auto}
+.plugin-diagnostic-items li{border-bottom:1px solid #363b43;padding:8px 0;display:flex;flex-direction:column;gap:4px}
+.plugin-diagnostic-items strong{color:var(--text);font-weight:500}
+.plugin-diagnostic-items span{color:#d5b5a0}
+.plugin-diagnostic-items small{color:var(--muted);font-size:10px}
+.plugin-diagnostics>.button{font-size:11px;min-height:32px;margin-top:9px}
+@media(max-width:1280px){.musician-plugin-row .musician-plugin-button{font-size:10px;padding-left:4px;padding-right:4px;gap:5px}.musician-plugin-button .icon{width:12px;height:12px}}
+@media(max-width:1060px){.musician-card{height:296px}}
+@media(max-width:760px){
+  .musician-card{height:289px}.musician-plugin-row{gap:6px}.musician-plugin-row .musician-plugin-button{font-size:10px;padding:4px 6px;gap:4px}
+  .musician-plugin-summary strong{font-size:9px}.musician-plugin-summary small{font-size:8px}
+  .dialog.plugin-dialog{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);padding:16px}
+  .dialog-backdrop:has(.plugin-dialog){padding:12px}.plugin-dialog .plugin-dialog-heading h2{font-size:19px}
+  .plugin-dialog #plugin-dialog-description{font-size:11px;margin-bottom:13px}.plugin-current{padding:12px}
+  .plugin-current-copy>strong{font-size:15px}.plugin-slot-icon{flex-basis:33px;height:38px}
+  .plugin-state-badge{font-size:9px;padding:5px 6px}.plugin-current-actions{gap:6px}
+  .plugin-current-actions .button{font-size:10px;padding:5px 8px}.plugin-current-actions #plugin-remove{margin-left:0}
+  .plugin-route{grid-template-columns:1fr;gap:8px;margin-top:12px}
+  .plugin-library-tools{grid-template-columns:minmax(100px,1fr) 96px;gap:7px}
+  .plugin-library-tools #plugin-search{grid-column:1/-1}
+  .plugin-library-actions{gap:6px}.plugin-library-actions .button{white-space:normal;height:auto;min-height:34px;line-height:1.4;padding:6px 9px;font-size:10px}
+  .plugin-library-actions #plugin-browse{flex:1;min-width:130px}.plugin-library-actions #plugin-refresh{margin-left:0;flex-shrink:0}
+  .plugin-catalog-list{max-height:200px}.plugin-dialog-footer{align-items:stretch;gap:10px;margin-top:13px;padding-top:12px;flex-direction:column}
+  .plugin-dialog-footer>.button{min-height:37px}.plugin-dialog .plugin-session-note{font-size:9px}
+  .plugin-library-heading{align-items:flex-start}.plugin-library-heading>span{font-size:10px}
+  .plugin-target{justify-content:space-between;gap:10px}.plugin-target label{font-size:11px}.plugin-target select{min-width:130px}
+  .plugin-load-steps{display:block;font-size:10px;margin-bottom:12px}.plugin-load-steps li{margin-top:4px}
+  .plugin-scan-progress>div{flex-direction:column;gap:3px}
+  .navigation-tools{gap:7px}.navigation-plugin-button{font-size:10px;padding:4px 7px;gap:4px}
+  .navigation-plugin-button .icon{display:none}
+}

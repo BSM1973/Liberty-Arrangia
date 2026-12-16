@@ -96,8 +96,8 @@ const responsiveControls = {
   arrange: ['[data-bind="ui.barCount"]', '.section-character [data-action="apply-section"]', '.section-character [data-action="remove-bar"]'],
   band: ['.band-panel [data-action="regenerate"]', '.band-panel [data-bind$=".source"]', '.band-panel [data-bind$=".maxNote"]', '.band-panel [data-bind$=".release"]', '.band-panel [data-action="tab"][data-value="performance"]'],
   performance: ['.performance-panel [data-bind="performance.groove"]', '.performance-panel [data-bind="chemistry.complexity"]', '[data-action="step"][data-value="kick:0"]', '[data-action="step"][data-value="harmony:15"]'],
-  styles: ['.styles-panel input[type="search"]', '.styles-panel [data-bind="ui.styleMood"]', '.styles-panel [data-action="select-style"]', '.styles-panel [data-action="style-next"]'],
-  presets: ['.presets-panel input[type="search"]', '.presets-panel [data-action="preset-group"][data-value="My snapshots"]', '.presets-panel [data-action="load-preset"]'],
+  styles: ['.styles-panel input[type="search"]', '.styles-panel [data-browser-filter="mood"]', '.styles-panel [data-action="browser-select"]', '.styles-panel [data-action="browser-load"]'],
+  presets: ['.presets-panel input[type="search"]', '.presets-panel [data-action="browser-collection"][data-value="snapshots"]:visible', '.presets-panel [data-action="browser-load"]'],
   mixer: ['.mixer-panel [data-bind="master.volume"]', '.mixer-panel [data-bind="effects.chorus"]', '.mixer-panel [data-bind$=".midiChannel"]', '.mixer-panel [data-bind$=".velocity"]'],
   settings: ['.settings-panel [data-bind="seed"]', '.settings-panel [data-bind="transpose"]', '.settings-panel [data-bind="musicians.lead.midiChannel"]', '.settings-panel [data-action="export-state"]', '.settings-panel [data-action="import-state"]'],
 };
@@ -105,7 +105,7 @@ const responsiveControls = {
 async function assertResponsiveView(tab, size) {
   const context = `${tab} at ${size.width}×${size.height}`;
   const geometry = await page.evaluate(() => {
-    const groups = ['.main-grid', '.compose-grid', '.arrange-body', '.presets-body', '.mixer-columns', '.settings-layout'];
+    const groups = ['.main-grid', '.compose-grid', '.arrange-body', '.browser-layout', '.mixer-columns', '.settings-layout'];
     const bounds = (element) => {
       const rect = element.getBoundingClientRect();
       return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height };
@@ -138,8 +138,8 @@ async function assertResponsiveView(tab, size) {
   assert.deepEqual(geometry.clippedTitles, [], `A panel title is clipped or extends over its neighbour in ${context}.`);
 
   const selectors = [
-    '.style-sidebar [data-action="style-prev"]',
-    '.style-sidebar [data-action="style-next"]',
+    '.style-sidebar [data-action="browser-previous"]',
+    '.style-sidebar [data-action="browser-next"]',
     ...responsiveControls[tab],
   ];
   for (const selector of selectors) {
@@ -265,21 +265,79 @@ async function run() {
   checked('All pattern lanes contain 16 interactive steps and variation preserves a frozen musician.');
 
   await goTab('styles');
-  await page.locator('.styles-panel input[type="search"]').fill('Velvet Swing');
-  assert.equal(await page.locator('.styles-panel [data-action="select-style"]').count(), 1);
-  await page.locator('.styles-panel [data-action="favorite-style"][data-value="velvet-swing"]').click();
+  const browserRows = '.styles-panel [data-action="browser-select"]';
+  assert.equal(await page.locator(browserRows).count(), 50);
+  assert.equal(await page.locator('.styles-panel .browser-families [data-action="browser-genre"]').count(), 11);
+  await page.locator('.styles-panel [data-action="browser-genre"][data-value="Jazz"]').click();
+  assert.equal(await page.locator(browserRows).count(), 5);
+  assert.equal(await page.locator('#browser-sidebar-styles-genre').inputValue(), 'Jazz');
+  assert.equal(await page.locator('.music-sidebar [data-action="browser-select"]').count(), 5);
+  await page.locator('#browser-page-styles-tempo').selectOption('slow');
+  await page.locator('#browser-page-styles-meter').selectOption('4/4');
+  await page.locator('#browser-page-styles-mood').selectOption('Intimate');
+  assert.equal(await page.locator(browserRows).count(), 1);
+  assert.equal(await page.locator(browserRows).getAttribute('data-value'), 'after-hours');
+  await page.locator('.styles-panel .browser-reset').click();
+  assert.equal(await page.locator(browserRows).count(), 50);
+  checked('The musical browser exposes ten families, shares sidebar filters and intersects tempo, meter and mood.');
+
+  const previousLanguage = await page.evaluate(() => Arrangia.i18n.getLanguage());
+  await page.evaluate(() => Arrangia.i18n.setLanguage('fr'));
+  await page.locator('#browser-page-styles-query').fill('ELEGANT');
+  const accentInsensitiveIds = await page.locator(browserRows).evaluateAll(rows => rows.map(row => row.dataset.value));
+  assert.ok(accentInsensitiveIds.includes('three-in-copper'));
+  await page.locator('#browser-page-styles-query').fill('ÉLÉGANT');
+  assert.deepEqual(await page.locator(browserRows).evaluateAll(rows => rows.map(row => row.dataset.value)), accentInsensitiveIds);
+  await page.locator('#browser-page-styles-query').fill('nothing in this musical library');
+  assert.equal(await page.locator(browserRows).count(), 0);
+  await page.locator('.styles-panel .browser-empty [data-action="browser-reset"]').click();
+  assert.equal(await page.locator(browserRows).count(), 50);
+  await page.locator('#browser-page-styles-sort').selectOption('tempo-desc');
+  const tempos = await page.evaluate(() => Arrangia.browser.getView('styles').entries.map(entry => entry.bpm));
+  assert.ok(tempos.every((tempo, index) => !index || tempos[index - 1] >= tempo));
+  await page.locator('.styles-panel .browser-reset').click();
+  checked('Accent-insensitive French search, empty-state recovery, sorting and complete filter reset work through real controls.');
+
+  await page.locator('#browser-page-styles-query').fill('Velvet Swing');
+  assert.equal(await page.locator(browserRows).count(), 1);
+  const styleBeforePreview = await stateValue('styleId');
+  await page.locator(`${browserRows}[data-value="velvet-swing"]`).click();
+  assert.equal(await stateValue('styleId'), styleBeforePreview, 'Selecting a row must not load the style.');
+  await page.locator('.styles-panel .browser-result [data-action="browser-favorite"][data-value="velvet-swing"]').click();
   assert.ok((await stateValue('favoriteStyles')).includes('velvet-swing'));
-  await page.locator('.styles-panel [data-action="select-style"][data-value="velvet-swing"]').click();
+  await page.locator('.styles-panel [data-action="browser-collection"][data-value="favorites"]:visible').click();
+  assert.equal(await page.locator(browserRows).count(), 1);
+  const browserBeforeLanguage = await page.evaluate(() => ({ filters: Arrangia.browser.getView('styles').filters, state: Arrangia.store.getState() }));
+  await page.evaluate(() => Arrangia.i18n.setLanguage('en'));
+  assert.match(await page.locator('.styles-panel .panel-heading h2').innerText(), /MUSICAL BROWSER/);
+  assert.equal(await page.locator('#browser-page-styles-query').inputValue(), 'Velvet Swing');
+  assert.deepEqual(await page.evaluate(() => Arrangia.browser.getView('styles').filters), browserBeforeLanguage.filters);
+  assert.deepEqual(await page.evaluate(() => Arrangia.store.getState()), browserBeforeLanguage.state);
+  await page.evaluate(language => Arrangia.i18n.setLanguage(language), previousLanguage);
+  await page.locator('.styles-panel [data-action="browser-load"]').click();
   assert.equal(await stateValue('styleId'), 'velvet-swing');
-  checked('Style search, favorites and selection are functional.');
+  await page.locator('.styles-panel .browser-reset').click();
+  await page.locator(browserRows).first().click();
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.browserResult), 'after-hours');
+  assert.equal(await stateValue('styleId'), 'velvet-swing');
+  await page.keyboard.press('End');
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.browserResult), await page.evaluate(() => Arrangia.STYLES.at(-1).id));
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  assert.equal(await stateValue('styleId'), 'after-hours');
+  checked('Favorites and selection stay coherent across locale changes; only Load or Enter applies a style, and result navigation supports arrows/Home/End.');
 
   await goTab('presets');
   await page.locator('.presets-panel input[type="search"]').fill('Ninth Avenue');
-  assert.equal(await page.locator('.presets-panel [data-action="preview-preset"]').count(), 1);
-  const preset = page.locator('.presets-panel [data-action="preview-preset"]').first();
+  assert.equal(await page.locator('.presets-panel [data-action="browser-select"]').count(), 1);
+  const preset = page.locator('.presets-panel [data-action="browser-select"]').first();
   const presetId = await preset.getAttribute('data-value');
+  const presetBeforePreview = await stateValue('presetId');
   await preset.click();
-  await page.locator('.presets-panel [data-action="load-preset"]').click();
+  assert.equal(await stateValue('presetId'), presetBeforePreview);
+  await page.locator('.presets-panel [data-action="browser-load"]').click();
   assert.equal(await stateValue('presetId'), presetId);
   checked('Preset search, preview and loading apply the selected session.');
 
@@ -295,6 +353,10 @@ async function run() {
   assert.equal(await page.evaluate(() => document.activeElement.id), 'snapshot-name');
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('[role="dialog"]').count(), 0);
+  await page.locator('.presets-panel .browser-reset').click();
+  await page.locator('.presets-panel [data-action="browser-collection"][data-value="snapshots"]:visible').click();
+  assert.equal(await page.locator('.presets-panel [data-action="browser-select"]').count(), 1);
+  assert.match(await page.locator('.presets-panel .browser-result-name').innerText(), /UI round-trip test/);
   checked('Snapshots save correctly and their modal traps focus and closes with Escape.');
 
   await goTab('settings');
@@ -319,7 +381,8 @@ async function run() {
   await page.evaluate(() => {
     Arrangia.store.reset();
     Arrangia.store.patch({ favoriteStyles: [], favoritePresets: [] });
-    Object.assign(Arrangia.ui, { sidebarQuery: '', styleQuery: '', presetQuery: '', presetGroup: 'All sessions' });
+    Arrangia.browser.reset('styles');
+    Arrangia.browser.reset('sessions');
     Arrangia.render();
   });
   for (const size of [{ width: 1366, height: 900 }, { width: 1024, height: 768 }, { width: 390, height: 844 }]) {

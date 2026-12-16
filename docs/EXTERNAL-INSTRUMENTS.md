@@ -1,15 +1,36 @@
-# ARRANGIA 0.4.0 — instruments externes
+# ARRANGIA 0.5.0 — instruments externes
 
-## Charger son instrument depuis une tranche
+## Charger son instrument dans ARRANGIA autonome
 
-1. Ouvrir ARRANGIA natif dans le DAW ou comme application autonome.
-2. Cliquer sur **Plugin…** dans la tranche du musicien à remplacer.
-3. Cliquer sur **Scan installed**, ou sur **Browse…** pour ajouter un VST3
-   installé dans un autre dossier. Sur Mac, les Audio Units sont également
-   disponibles. L’analyse se lance uniquement à la demande.
-4. Rechercher un nom ou un fabricant, sélectionner l’instrument, puis cliquer
-   sur **Load instrument**. Le nom et le statut proviennent du moteur natif.
-5. Cliquer sur **Open editor** pour choisir un son et régler le plugin.
+1. Ouvrir l’application native **ARRANGIA**.
+2. Cliquer sur **Charger un plug-in…** dans la barre du haut, à côté du
+   sélecteur **FR / EN**. Ce bouton est disponible dans chacun des huit onglets.
+   La même commande apparaît en haut de chaque tranche de musicien et dans
+   l’onglet **Groupe**.
+3. Dans **Musicien à remplacer**, choisir par exemple **Piano**.
+4. Cliquer sur **Analyser les plug-ins**. Les VST3 installés sont recherchés ;
+   sur Mac, les Audio Units classiques sont également disponibles. Pour un
+   emplacement personnalisé, utiliser **Choisir un fichier ou un dossier…**.
+   Choisir un dossier analyse son contenu et ses sous-dossiers ; les bundles
+   VST3/AU sont traités comme des instruments, sans parcourir leurs ressources.
+5. Rechercher un nom, filtrer par **fabricant** ou **format**, puis sélectionner
+   l’instrument dans la liste.
+6. Cliquer sur **Charger pour Piano** (ou le nom du musicien choisi).
+   Le statut **Prêt** et le nom de l’instrument apparaissent après confirmation
+   du moteur natif. Cliquer ensuite sur **Ouvrir l’éditeur** pour choisir un son.
+7. Lancer **Lecture** dans le bandeau d’ARRANGIA. La partie du musicien est
+   maintenant jouée par l’instrument chargé.
+
+La progression indique le nombre de candidats vérifiés et les instruments
+acceptés ou refusés. **Annuler l’analyse** prend effet entre deux opérations
+natives ; un appel de plugin en cours doit d’abord se terminer. Le catalogue est
+mémorisé sur ce poste, séparément par architecture. Les emplacements ajoutés
+par l’utilisateur sont repris lors des analyses suivantes.
+
+**Détails de l’analyse** affiche l’architecture d’ARRANGIA, les emplacements
+consultés et les motifs de refus disponibles. **Enregistrer le diagnostic…**
+crée un fichier JSON local à transmettre volontairement si un problème doit
+être examiné. Il ne contient pas les états binaires des instruments.
 
 Un instrument est indépendant dans chacune des six tranches. Charger le même
 plugin dans deux tranches crée deux instances avec leurs propres réglages.
@@ -27,11 +48,11 @@ fournit son propre transport.
 
 | Choix de sortie | Audio local | MIDI vers le DAW |
 |---|---|---|
-| Local instrument | Synthèse interne ou plugin chargé | Non, sauf option globale d’envoi |
-| MIDI to DAW | Silencieux, plugin conservé en mémoire | Oui |
-| Local + MIDI to DAW | Synthèse interne ou plugin chargé | Oui |
+| Instrument local | Synthèse interne ou plugin chargé | Non, sauf option globale d’envoi |
+| MIDI vers le DAW | Silencieux, plugin conservé en mémoire | Oui |
+| Local + MIDI vers le DAW | Synthèse interne ou plugin chargé | Oui |
 
-Le canal **DAW MIDI channel** s’applique uniquement à la sortie vers le DAW.
+Le canal **Canal MIDI du DAW** s’applique uniquement à la sortie vers le DAW.
 Le fader, la balance stéréo, les départs de réverbération/délai, mute/solo et
 le master traitent le son du plugin. Les réglages de timbre et d’enveloppe du
 synthétiseur interne sont désactivés lorsqu’un plugin le remplace : utiliser
@@ -43,9 +64,9 @@ La sortie MIDI vers le DAW conserve le placement des notes du séquenceur.
 
 ## Bypass, remplacement et plugin absent
 
-**Bypass plug-in** rend le plugin local silencieux et conserve ses réglages.
+**Désactiver le plugin** rend le plugin local silencieux et conserve ses réglages.
 Il ne fait pas réapparaître le synthétiseur interne et ne coupe pas la sortie
-MIDI indépendante vers le DAW. **Use internal instrument** retire le plugin
+MIDI indépendante vers le DAW. **Utiliser l’instrument interne** retire le plugin
 et réactive explicitement la synthèse de cette tranche.
 
 En cas d’erreur de chargement ou de plugin absent à la réouverture d’un projet,
@@ -59,14 +80,14 @@ Le projet du DAW conserve la description du plugin et son état natif, y compris
 le son et les réglages exposés par le plugin. Les banques et les échantillons
 externes restent gérés par l’instrument et doivent être disponibles sur le poste.
 
-Les snapshots **Save/Save as…** de l’interface et l’export JSON stockent
+Les snapshots **Enregistrer / Enregistrer sous…** de l’interface et l’export JSON stockent
 l’arrangement musical ; ils ne transportent pas les états binaires des plugins.
 Ils ne remplacent donc pas l’enregistrement du projet dans le DAW.
 Dans l’application autonome, le menu natif **Options → Save current state…**
 enregistre l’état complet, avec les instruments et leurs réglages. Utiliser
 **Options → Load a saved state…** pour le rouvrir ; les plugins et leurs banques
 doivent rester installés. Ces commandes sont distinctes des snapshots musicaux
-Save/Save as… affichés dans l’interface ARRANGIA.
+Enregistrer / Enregistrer sous… affichés dans l’interface ARRANGIA.
 
 Chaque état de plugin est limité à 32 Mio. Si une capture d’état échoue ou dépasse
 cette limite, ARRANGIA signale le problème et conserve son dernier état complet
@@ -78,8 +99,9 @@ disponible, au lieu de produire volontairement une sauvegarde partielle.
   Les extensions AUv3 ne font pas partie du scan de cette version.
 - Plugin et processus ARRANGIA doivent partager une architecture compatible.
   Un processus Apple Silicon ne peut pas charger directement un VST3 Intel seul.
-- Le rack accueille les instruments avec entrée MIDI et sortie audio mono ou
-  stéréo. Les sorties auxiliaires ne sont pas exposées comme bus distincts dans
+- Le rack accueille les instruments avec entrée MIDI et sortie principale mono
+  ou stéréo. Les bus auxiliaires obligatoires sont conservés dans des buffers
+  préalloués, jusqu’à 128 canaux au total ; seule la sortie principale est mixée. Les sorties auxiliaires ne sont pas exposées comme bus distincts dans
   ARRANGIA ; chaque musicien retourne une paire stéréo au mixeur.
 - L’instrument tiers doit être installé et activé selon son propre système.
 - Les plugins exécutent leur code dans le processus audio. ARRANGIA n’ajoute

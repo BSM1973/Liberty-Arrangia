@@ -11,7 +11,9 @@ class ArrangiaHostedFixture final : public juce::AudioProcessor,
 {
 public:
     ArrangiaHostedFixture()
-        : AudioProcessor (BusesProperties().withOutput ("Stereo", juce::AudioChannelSet::stereo(), true)),
+        : AudioProcessor (BusesProperties()
+              .withOutput ("Stereo", juce::AudioChannelSet::stereo(), true)
+              .withOutput ("Fixed auxiliary", juce::AudioChannelSet::stereo(), true)),
           parameters (*this, nullptr, "FixtureState", layout())
     {
         gain = parameters.getRawParameterValue ("gain");
@@ -39,7 +41,9 @@ public:
     bool isBusesLayoutSupported (const BusesLayout& buses) const override
     {
         return buses.getMainInputChannelSet().isDisabled()
-            && buses.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
+            && buses.getMainOutputChannelSet() == juce::AudioChannelSet::stereo()
+            && buses.outputBuses.size() == 2
+            && buses.outputBuses[1] == juce::AudioChannelSet::stereo();
     }
 
     void prepareToPlay (double, int) override { updateLatency(); reset(); }
@@ -55,6 +59,9 @@ public:
     {
         juce::ScopedNoDenormals noDenormals;
         output.clear();
+        // Commercial multi-output instruments can require their auxiliary
+        // buses to remain enabled. A stereo-only hosting buffer is invalid.
+        if (output.getNumChannels() < 4) return;
         int cursor = 0;
         for (const auto metadata : midi)
         {
@@ -167,6 +174,10 @@ private:
             delayLeft[writePosition] = sample; delayRight[writePosition] = -.5f * sample;
             const auto read = (writePosition + delayLeft.size() - delay) % delayLeft.size();
             left[frame] = delayLeft[read]; right[frame] = delayRight[read];
+            // Deliberately different auxiliary content proves that the rack
+            // selects the main bus, rather than summing unrelated outputs.
+            output.setSample (2, frame, .8125f);
+            output.setSample (3, frame, -.3125f);
             writePosition = (writePosition + 1) % delayLeft.size();
         }
     }

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(ARRANGIA VERSION 0.4.0 LANGUAGES C CXX)
+project(ARRANGIA VERSION 0.5.0 LANGUAGES C CXX)
 
 include(CTest)
 option(ARRANGIA_CORE_ONLY "Build the portable synth and its tests without JUCE" OFF)

@@ -7,6 +7,7 @@
   if (!backend || typeof backend.emitEvent !== 'function' || !A) return;
   const initial = global.__JUCE__.initialisationData || {};
   const config = Array.isArray(initial.arrangiaHost) ? initial.arrangiaHost[0] : initial.arrangiaHost || {};
+  if (A.i18n) A.i18n.setLanguage(config.language === 'en' ? 'en' : 'fr');
   const receivers = new Set();
   let scoreKey = null;
   let uiRevision = 0;
@@ -39,6 +40,7 @@
 
   A.nativeHost = {
     standalone: config.standalone === true,
+    version: typeof config.version === 'string' ? config.version : '0.5.0',
     send(action, payload = null) { return send({ action, payload, version: 1, source: 'ui' }); },
     exportFile(filename, bytes) {
       let binary = '';
@@ -49,6 +51,11 @@
     },
     importSession() { this.send('import-session'); }
   };
+
+  global.addEventListener('arrangia:language', event => {
+    const language = event.detail?.language;
+    if (ready && (language === 'fr' || language === 'en')) A.nativeHost.send('set-language', { language });
+  });
 
   backend.addEventListener('arrangia:host-state', update => {
     if (!update || !update.state) return;

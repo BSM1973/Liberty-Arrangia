@@ -1,14 +1,16 @@
 <!doctype html>
-<html lang="en">
+<html lang="fr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#17191d">
-  <meta name="description" content="ARRANGIA by Liberty Music Software — reconstructed eight-tab instrument interface.">
+  <meta name="description" content="ARRANGIA — votre groupe virtuel, vos arrangements et vos instruments.">
   <title>ARRANGIA — Liberty Music Software</title>
   <link rel="stylesheet" href="src/styles.css">
   <link rel="stylesheet" href="src/panels.css">
   <link rel="stylesheet" href="src/plugins.css">
+  <link rel="stylesheet" href="src/browser.css">
+  <script defer src="src/i18n.js"></script>
   <script defer src="src/data.js"></script>
   <script defer src="src/model.js"></script>
   <script defer src="src/score.js"></script>
@@ -18,13 +20,14 @@
   <script defer src="src/controls.js"></script>
   <script defer src="src/plugins.js"></script>
   <script defer src="src/panels.js"></script>
+  <script defer src="src/browser.js"></script>
   <script defer src="src/app.js"></script>
   <script defer src="src/native-host.js"></script>
 </head>
 <body>
-  <main id="arrangia" class="app-shell" aria-label="ARRANGIA music arranger"></main>
+  <main id="arrangia" class="app-shell" aria-label="ARRANGIA — arrangeur musical"></main>
   <div id="dialog-root"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <noscript>ARRANGIA requires JavaScript to display its instrument controls.</noscript>
+  <noscript>ARRANGIA nécessite JavaScript pour afficher les commandes de ses instruments.</noscript>
 </body>
 </html>

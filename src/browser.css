@@ -1,0 +1,262 @@
+/* Musical library. The two surfaces share selection and filters, not duplicated state. */
+.music-browser,.music-sidebar{display:flex;flex-direction:column;min-width:0;min-height:0}
+.music-browser .panel-heading{min-height:61px;gap:12px}
+.music-browser .heading-copy,.music-sidebar .heading-copy{min-width:0}
+.music-browser .panel-heading h2{overflow-wrap:anywhere}
+.browser-page-heading-actions{display:flex;align-items:center;gap:12px;flex-shrink:0}
+.music-browser .panel-heading .browser-save{width:auto;white-space:nowrap;min-height:34px;height:34px;font-size:12px;padding:7px 12px}
+.browser-modes{display:flex;border:1px solid #44454a;border-radius:7px;overflow:hidden;flex-shrink:0;padding:2px;background:#1d2025}
+.browser-modes>.button,.music-browser .browser-modes>.button{border:1px solid transparent;box-shadow:none;background:none;width:auto;min-height:29px;height:29px;border-radius:5px;font-size:12px;padding:5px 16px;flex:1}
+.browser-modes>.button.active,.music-browser .browser-modes>.button.active{background:#3a332a;border-color:#96713c;color:var(--gold)}
+.browser-layout{display:grid;grid-template-columns:180px minmax(0,1fr) 264px;gap:19px;flex:1;min-width:0;min-height:0}
+.browser-categories{border-right:1px solid var(--line);padding-right:14px;overflow-y:auto;min-width:0;min-height:0}
+.browser-categories h3{margin:22px 8px 11px;font-size:9px;line-height:1.6;letter-spacing:1.6px;color:#9da3ad;font-weight:700}
+.browser-collections,.browser-families{display:flex;flex-direction:column;gap:4px}
+.browser-collections .button,.browser-family.button{justify-content:space-between;border-color:transparent;background:none;box-shadow:none;text-align:left;gap:7px;min-height:34px;padding:7px 9px;font-size:12px;line-height:1.4;border-radius:6px}
+.browser-collections .button>span{display:flex;align-items:center;gap:7px;min-width:0}
+.browser-collections .icon{width:13px;height:13px}
+.browser-collections .button small,.browser-family small{font-size:10px;font-variant-numeric:tabular-nums;color:#90959f;flex-shrink:0}
+.browser-collections .button.active,.browser-family.button.active{background:#383127;border-color:#94713f;color:var(--gold)}
+.browser-collections .button.active small,.browser-family.active small{color:var(--gold)}
+.browser-collections .button:hover,.browser-family.button:hover{background:#ffffff07;border-color:#5c5549}
+.browser-family.button{font-size:11px;min-height:32px}
+.browser-family.button>span{overflow-wrap:anywhere;min-width:0}
+.browser-content{display:flex;flex-direction:column;min-width:0;min-height:0}
+.browser-search{position:relative;min-width:0;flex-shrink:0}
+.browser-search>svg{position:absolute;width:18px;height:18px;left:11px;top:50%;transform:translateY(-50%);color:#9098a5;pointer-events:none}
+.browser-search input[type=search]{width:100%;height:39px;min-height:39px;padding:8px 36px 8px 36px;font-size:12px}
+.browser-search input[type=search]::-webkit-search-cancel-button{appearance:none}
+.browser-search .browser-clear{position:absolute;right:5px;top:5px;width:28px;height:28px;min-height:28px;padding:5px;border:0;background:none;box-shadow:none;color:var(--muted)}
+.browser-clear .icon{width:15px;height:15px}
+.browser-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px;flex-shrink:0}
+.browser-field .field-label{font-size:10px;margin-bottom:5px;color:#9da5b3;letter-spacing:.3px}
+.browser-field select{font-size:11px;min-height:34px;height:34px;padding:5px 26px 5px 9px}
+.browser-results-toolbar{display:flex;align-items:center;gap:9px;padding:11px 0 9px;min-width:0;flex-shrink:0}
+.browser-result-count{font-size:10px;color:#afb5c1;font-variant-numeric:tabular-nums;white-space:nowrap;margin-right:auto}
+.browser-sort{width:180px;flex-shrink:1;min-width:92px}
+.browser-sort .field-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+.browser-sort select{border:0;background:#1e2126;min-height:28px;height:28px;font-size:10px;padding-left:9px}
+.browser-reset.button{border-color:transparent;background:none;box-shadow:none;min-height:27px;height:27px;padding:3px;color:var(--muted);font-size:10px;gap:5px;flex-shrink:0}
+.browser-reset .icon{width:13px;height:13px}
+.browser-reset:not(:disabled):hover{color:var(--gold)}
+.browser-results{display:flex;flex-direction:column;gap:7px;overflow-y:auto;overflow-x:hidden;min-height:0;min-width:0;flex:1;padding:2px 6px 3px 2px;scroll-padding:3px}
+.browser-result{position:relative;flex-shrink:0;border:1px solid #3b414a;border-radius:7px;background:#1e2126;min-width:0;transition:border-color .12s,background .12s}
+.browser-result:hover{border-color:#716251;background:#23262b}
+.browser-result.selected{border-color:#ac814c;background:linear-gradient(110deg,#3b3326,#292722);box-shadow:inset 2px 0 0 #c49357}
+.browser-result-select{display:block;width:100%;text-align:left;border:0;background:none;padding:11px 39px 11px 12px;border-radius:6px;color:var(--text);min-width:0}
+.browser-result-select:focus-visible{outline-offset:-2px}
+.browser-result-top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.browser-family-name{font-size:9px;line-height:1.4;text-transform:uppercase;letter-spacing:1.2px;color:#ba9a73;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.browser-loaded,.browser-personal{display:inline-flex;align-items:center;gap:5px;font-size:9px;line-height:1.2;color:#8ab4a2;white-space:nowrap;flex-shrink:0}
+.browser-loaded .led{width:4px;height:4px}
+.browser-personal{color:#aaa7bd}
+.browser-result-name{display:block;margin-top:4px;font-size:13px;line-height:1.4;font-weight:700;overflow-wrap:anywhere}
+.browser-result-meta{display:flex;flex-wrap:wrap;column-gap:13px;row-gap:2px;margin-top:5px;font-size:10px;color:#a6aeba;line-height:1.5}
+.browser-result-meta>span{position:relative;white-space:nowrap}
+.browser-result-meta>span+span::before{content:'·';position:absolute;left:-8px;color:#6e7683}
+.browser-result-description{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:7px;color:#b1b8c2;font-size:11px;line-height:1.5}
+.browser-result .browser-favorite{position:absolute;right:8px;top:11px}
+.browser-favorite.button{width:26px;height:26px;min-height:26px;padding:4px;border:0;background:none;box-shadow:none;color:#89919d}
+.browser-favorite .icon{width:18px;height:18px;stroke-width:1.8}
+.browser-favorite.button:hover{color:var(--gold);background:#c9a46c14}
+.browser-favorite.button.is-favorite{color:var(--gold);background:none}
+.browser-favorite.is-favorite .icon{fill:#b7874e40}
+.browser-keyboard-hint{margin:9px 0 0;font-size:9px;letter-spacing:.25px;color:#858d98;flex-shrink:0}
+.browser-inspector{display:flex;flex-direction:column;min-height:0;min-width:0;overflow-y:auto;border-left:1px solid var(--line);padding-left:19px;padding-right:2px}
+.browser-kicker{font-size:9px;letter-spacing:1.6px;color:var(--copper);font-weight:700;margin:3px 0 13px;line-height:1.5}
+.browser-detail-title{font-size:23px;line-height:1.3;font-weight:400;letter-spacing:-.4px;color:var(--gold);margin:0 0 10px;overflow-wrap:anywhere}
+.browser-detail-family{font-size:10px;color:#9fa8b6;line-height:1.5;margin:0 0 15px}
+.browser-facts{display:flex;gap:0;flex-shrink:0;margin:0 0 17px;border-top:1px solid #4d4438;border-bottom:1px solid #393d44;padding:11px 0}
+.browser-facts>div{flex:1;display:flex;flex-direction:column;gap:5px;min-width:0;padding-left:11px;border-left:1px solid #393d44}
+.browser-facts>div:first-child{padding-left:0;border:0}
+.browser-facts strong{font-size:21px;line-height:1.1;font-weight:400;font-variant-numeric:tabular-nums;color:#e0d9ce}
+.browser-facts small{font-size:9px;line-height:1.2;color:#959ca8;text-transform:uppercase;letter-spacing:.9px}
+.browser-detail-description{font-size:12px;line-height:1.75;color:#b2bac6;margin:0 0 17px}
+.browser-chords{margin-bottom:15px}
+.browser-chords .browser-kicker{font-size:8px;letter-spacing:1.2px;margin:0 0 8px}
+.browser-chords>div{display:flex;flex-wrap:wrap;gap:5px}
+.browser-chords>div>span{border:1px solid #49433a;background:#292722;min-width:34px;min-height:30px;padding:6px 8px;border-radius:4px;color:#d9bd8f;font-size:12px;text-align:center;line-height:1.4;overflow-wrap:anywhere;max-width:100%}
+.browser-chords .browser-more-chords{font-size:10px;color:#9ca4b0;background:none;border-color:#3b414a}
+.browser-style-link{display:flex;flex-direction:column;gap:5px;margin:0 0 15px;padding-top:12px;border-top:1px solid #3a3f47;color:#959fac;font-size:10px}
+.browser-style-link strong{font-size:12px;color:#d1b18b;font-weight:400;overflow-wrap:anywhere}
+.browser-load-actions{margin-top:auto;padding-top:7px;flex-shrink:0}
+.browser-load.button{width:100%;min-height:37px;font-size:12px;padding:8px 9px}
+.browser-favorite.browser-favorite-full{width:100%;height:auto;min-height:32px;margin-top:8px;font-size:10px;gap:6px;border:1px solid #41454e;border-radius:6px;color:#b2bac7}
+.browser-favorite-full .icon{width:14px;height:14px}
+.browser-load-hint{font-size:10px;line-height:1.6;color:#929ca9;margin:11px 0 3px}
+.browser-inspector-empty{justify-content:center;text-align:center}
+.browser-inspector-empty p{font-size:12px;line-height:1.7;color:#9ba3ae}
+.browser-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;padding:26px 12px;text-align:center;min-height:180px}
+.browser-empty-icon{color:#a58a66;margin-bottom:12px}
+.browser-empty-icon .icon{width:26px;height:26px}
+.browser-empty strong{font-size:13px;font-weight:400;color:#d5c6b0}
+.browser-empty p{font-size:11px;line-height:1.6;color:#939eab;max-width:270px;margin:9px 0 15px}
+.browser-empty .button{font-size:11px;min-height:30px;padding:6px 12px}
+.browser-compact-navigation{display:none}
+.music-sidebar .panel-heading{min-height:49px;gap:6px}
+.music-sidebar .panel-heading h2{font-size:12px;letter-spacing:1.6px;margin-bottom:6px}
+.music-sidebar .panel-heading p{font-size:10px;line-height:1.4;letter-spacing:0}
+.browser-open.button{border:0;background:none;box-shadow:none;min-height:26px;width:26px;height:26px;padding:2px;color:#b89a75}
+.browser-open .icon{width:18px;height:18px}
+.music-sidebar>.browser-modes{margin:0 0 10px}
+.music-sidebar .browser-modes>.button{font-size:11px;padding:5px 7px}
+.music-sidebar .browser-search{margin-bottom:8px}
+.music-sidebar .browser-search input[type=search]{height:33px;min-height:33px;font-size:11px;padding-left:31px}
+.music-sidebar .browser-search>svg{width:15px;height:15px;left:10px}
+.music-sidebar .browser-clear{top:3px;height:26px;min-height:26px}
+.browser-sidebar-family>.field-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+.browser-sidebar-family select{height:31px;min-height:31px;font-size:10px}
+.browser-sidebar-collections{flex-direction:row;margin:7px 0 0;gap:3px;flex-shrink:0}
+.browser-sidebar-collections .button{flex:1;min-width:0;font-size:10px;padding:4px 5px;min-height:27px;gap:3px}
+.browser-sidebar-collections .button small{font-size:9px}
+.browser-sidebar-collections .button>span{gap:4px;white-space:nowrap}
+.browser-sidebar-collections .icon{width:11px;height:11px}
+.browser-sidebar-count{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:9px;color:#969faa;margin:5px 0 6px;min-height:20px;flex-shrink:0}
+.browser-text-button.button{border:0;background:none;box-shadow:none;padding:1px;min-height:20px;font-size:9px;color:#bd9d74}
+.browser-text-button b{font-weight:400;background:#3c3429;border-radius:4px;padding:2px 5px;font-variant-numeric:tabular-nums}
+.music-sidebar .browser-results{gap:7px;padding-right:5px}
+.music-sidebar .browser-result-select{padding:10px 31px 10px 10px}
+.music-sidebar .browser-result-name{font-size:12px;margin-top:4px}
+.music-sidebar .browser-family-name{font-size:8px;letter-spacing:1px}
+.music-sidebar .browser-result-meta{font-size:9px;column-gap:11px;margin-top:4px}
+.music-sidebar .browser-result-meta>span+span::before{left:-7px}
+.music-sidebar .browser-loaded{font-size:8px}
+.music-sidebar .browser-loaded .led{display:none}
+.music-sidebar .browser-result .browser-favorite{right:4px;top:8px;width:22px;height:23px;min-height:23px;padding:3px}
+.music-sidebar .browser-favorite .icon{width:16px;height:16px}
+.browser-sidebar-footer{padding-top:8px;flex-shrink:0}
+.browser-selection-navigation{display:flex;align-items:center;justify-content:space-between;gap:7px;margin-bottom:7px;min-width:0}
+.browser-selection-navigation>span{text-align:center;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:10px;color:#c5a073}
+.browser-selection-navigation .button.icon-button{min-height:27px;height:27px;width:27px;flex-shrink:0}
+.browser-selection-navigation .icon{width:15px;height:15px;stroke-width:2}
+.music-sidebar .browser-load.button{min-height:32px;height:32px;font-size:11px;padding:6px 4px}
+.music-sidebar .browser-empty{padding:14px 5px;min-height:150px}
+.music-sidebar .browser-empty p{font-size:10px}
+
+@media(max-width:1550px){
+  .browser-layout{grid-template-columns:145px minmax(0,1fr) 224px;gap:13px}
+  .browser-categories{padding-right:9px}
+  .browser-categories h3{font-size:8px;letter-spacing:1.1px;margin-left:6px}
+  .browser-family.button{font-size:10px;padding:6px}
+  .browser-collections .button{font-size:11px;padding:6px}
+  .browser-inspector{padding-left:13px}
+  .browser-detail-title{font-size:21px}
+  .browser-detail-description{font-size:11px}
+  .browser-filters{gap:5px}
+  .browser-field select{font-size:10px;padding-left:7px}
+  .browser-reset>span{display:none}
+  .browser-result-count{font-size:9px}
+  .browser-sort{width:154px}
+  .browser-page-heading-actions{gap:7px}
+  .music-sidebar .panel-heading h2{font-size:11px;letter-spacing:1.2px}
+  .browser-sidebar-collections .button{font-size:9px;padding:4px 3px}
+  .browser-sidebar-collections .button>span{gap:3px}
+  .browser-sidebar-collections .icon{display:none}
+}
+@media(max-width:1200px){
+  .browser-layout{grid-template-columns:minmax(0,1fr) 214px;gap:15px}
+  .browser-categories{display:none}
+  .browser-compact-navigation{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,1fr);gap:8px;margin-top:9px;align-items:end;flex-shrink:0}
+  .browser-compact-navigation .browser-collections{flex-direction:row;gap:3px}
+  .browser-compact-navigation .browser-collections>.button{font-size:9px;padding:6px 5px;min-height:31px;gap:4px;flex:1}
+  .browser-compact-navigation .browser-collections small{font-size:8px}
+  .browser-compact-navigation .browser-collections .icon{display:none}
+  .browser-compact-navigation .field-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+  .browser-compact-navigation select{min-height:31px;height:31px;font-size:10px}
+  .browser-filters{margin-top:9px}
+  .browser-filters .field-label{font-size:9px}
+  .music-browser .panel-heading{min-height:61px}
+  .music-browser .panel-heading h2{font-size:11px;letter-spacing:1.1px}
+  .music-browser .panel-heading p{font-size:10px}
+  .music-browser .browser-modes>.button{padding:5px 10px;font-size:10px}
+  .music-browser .panel-heading .browser-save{padding:6px 8px;font-size:10px}
+}
+@media(max-width:1060px){
+  .browser-layout{grid-template-columns:minmax(0,1fr) 190px;gap:11px}
+  .browser-inspector{padding-left:11px}
+  .browser-detail-title{font-size:19px}
+  .browser-detail-description{font-size:10px;line-height:1.65}
+  .browser-result-name{font-size:12px}
+  .browser-result-meta{font-size:9px;column-gap:10px}
+  .browser-result-meta>span+span::before{left:-6px}
+  .browser-result-description{font-size:10px}
+  .browser-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .browser-filters .browser-field:last-child{grid-column:1/-1}
+  .browser-filters .browser-field:last-child .field-label{display:none}
+  .browser-compact-navigation{grid-template-columns:1fr;gap:6px}
+  .browser-results-toolbar{gap:5px;padding:8px 0 6px}
+  .browser-sort{width:135px}
+  .browser-sort select{font-size:9px}
+  .browser-facts strong{font-size:19px}
+  .browser-facts small{font-size:8px;letter-spacing:.4px}
+  .browser-load.button{font-size:11px;min-height:36px}
+  .music-browser .panel-heading{flex-wrap:wrap;gap:7px;min-height:0;margin-bottom:12px}
+  .browser-page-heading-actions{width:100%;justify-content:space-between}
+  .browser-page-heading-actions .browser-modes{min-width:170px}
+  .music-sidebar .panel-heading h2{font-size:10px;letter-spacing:.8px}
+  .music-sidebar .panel-heading p{font-size:9px}
+  .music-sidebar .browser-result-name{font-size:11px}
+  .music-sidebar .browser-result-meta{font-size:8px;column-gap:9px}
+  .music-sidebar .browser-loaded{display:none}
+  .browser-sidebar-collections .button small{display:none}
+}
+@media(max-width:760px){
+  .music-sidebar.style-sidebar{height:345px}
+  .music-sidebar .panel-heading{min-height:42px}
+  .music-sidebar .panel-heading h2{font-size:11px}
+  .music-sidebar .panel-heading p{font-size:10px}
+  .music-sidebar>.browser-modes{margin-bottom:8px}
+  .music-sidebar .browser-sidebar-family{display:none}
+  .music-sidebar .browser-search{margin-bottom:0}
+  .music-sidebar .browser-sidebar-collections{margin-top:6px}
+  .music-sidebar .browser-sidebar-collections .button{font-size:10px;min-height:25px}
+  .music-sidebar .browser-sidebar-collections small{display:inline}
+  .music-sidebar .browser-sidebar-count{margin:3px 0 4px;min-height:18px}
+  .music-sidebar .browser-results{display:flex;flex-direction:row;overflow-x:auto;overflow-y:hidden;min-height:77px;gap:7px;padding:2px 2px 5px}
+  .music-sidebar .browser-result{width:205px;min-width:205px;height:70px}
+  .music-sidebar .browser-result-select{height:100%;padding:7px 29px 7px 9px}
+  .music-sidebar .browser-result-name{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .music-sidebar .browser-result-meta{font-size:9px;flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
+  .music-sidebar .browser-empty{min-height:70px;min-width:100%;padding:5px;display:grid;grid-template-columns:1fr auto;gap:4px 10px;text-align:left;justify-items:start}
+  .music-sidebar .browser-empty-icon{display:none}
+  .music-sidebar .browser-empty strong{font-size:11px}
+  .music-sidebar .browser-empty p{margin:0;font-size:9px;grid-row:2;max-width:none}
+  .music-sidebar .browser-empty .button{grid-column:2;grid-row:1/3;min-height:28px;font-size:10px}
+  .browser-sidebar-footer{padding-top:5px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+  .browser-sidebar-footer .browser-selection-navigation{margin:0;gap:4px}
+  .browser-sidebar-footer .browser-selection-navigation>span{font-size:9px}
+  .music-sidebar .browser-load.button{width:auto;max-width:147px;white-space:normal;height:auto;min-height:32px;font-size:10px;padding:6px 8px}
+  .music-browser.main-panel{height:875px;padding:15px}
+  .music-browser .panel-heading{margin-bottom:13px;gap:9px}
+  .music-browser .panel-heading h2{font-size:11px;letter-spacing:1.1px}
+  .music-browser .panel-heading p{font-size:10px}
+  .browser-layout{display:flex;flex-direction:column;gap:13px}
+  .browser-content{min-height:405px;flex:1}
+  .browser-compact-navigation{grid-template-columns:1fr;gap:7px}
+  .browser-compact-navigation .browser-collections>.button{font-size:10px}
+  .browser-filters{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+  .browser-filters .browser-field:last-child{grid-column:auto}
+  .browser-filters .browser-field:last-child .field-label{display:block}
+  .browser-field select{font-size:9px;padding-left:6px;padding-right:21px}
+  .browser-result-name{font-size:12px}
+  .browser-result-meta{font-size:9px}
+  .browser-result-description{font-size:10px;-webkit-line-clamp:1}
+  .browser-content>.browser-results{min-height:150px}
+  .browser-keyboard-hint{display:none}
+  .browser-results-toolbar{padding:9px 0 7px}
+  .browser-sort{width:166px}
+  .browser-inspector{border-left:0;border-top:1px solid var(--line);padding:13px 3px 3px 0;min-height:230px;max-height:300px;flex-shrink:0;display:grid;grid-template-columns:1fr;align-content:start}
+  .browser-inspector>.browser-kicker{font-size:8px;margin:0 0 6px}
+  .browser-detail-title{font-size:19px;margin-bottom:6px}
+  .browser-detail-family{margin-bottom:10px}
+  .browser-facts{padding:8px 0;margin-bottom:10px}
+  .browser-facts>div{flex-direction:row;align-items:baseline;gap:6px}
+  .browser-facts strong{font-size:17px}
+  .browser-detail-description{font-size:11px;margin-bottom:12px}
+  .browser-chords{margin-bottom:10px}
+  .browser-style-link{display:none}
+  .browser-load-actions{padding-top:0}
+  .browser-load-hint{font-size:9px;margin-bottom:0}
+  .browser-favorite.browser-favorite-full{min-height:30px}
+  .browser-inspector-empty{min-height:90px;max-height:90px;display:flex}
+}

@@ -5,6 +5,8 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <deque>
+#include <set>
 #include <vector>
 
 namespace arrangia
@@ -16,6 +18,32 @@ constexpr int midiEventCapacity = 8192;
 constexpr int midiStorageBytes = midiEventCapacity * 16 + 4096;
 constexpr int stateTextLimit = ((HostedInstrumentRack::maximumStateBytesPerSlot + 2) / 3) * 4 + 128;
 constexpr int delayCapacity = HostedInstrumentRack::maximumLatencySamples + 1;
+constexpr int maximumHostedChannels = 128;
+constexpr int maximumCatalogueEntries = 4096;
+constexpr int maximumDiagnostics = 512;
+constexpr juce::int64 maximumCatalogueBytes = 8 * 1024 * 1024;
+
+juce::String processArchitecture()
+{
+   #if defined (__aarch64__) || defined (_M_ARM64)
+    return "arm64";
+   #elif defined (__x86_64__) || defined (_M_X64)
+    return "x86_64";
+   #elif defined (__i386__) || defined (_M_IX86)
+    return "x86";
+   #else
+    return juce::SystemStats::getCpuVendor();
+   #endif
+}
+
+juce::File defaultCatalogueFile()
+{
+    const auto custom = juce::SystemStats::getEnvironmentVariable ("ARRANGIA_SETTINGS_DIRECTORY", {});
+    const auto directory = juce::File::isAbsolutePath (custom) ? juce::File (custom)
+        : juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+            .getChildFile ("Liberty Music Software/ARRANGIA");
+    return directory.getChildFile ("PluginCatalog-" + processArchitecture() + ".json");
+}
 
 juce::var object() { return juce::var (new juce::DynamicObject()); }
 void put (juce::var& value, const juce::Identifier& key, const juce::var& data)
@@ -173,15 +201,16 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
         std::unique_ptr<juce::AudioPluginInstance> instance;
         std::unique_ptr<InstrumentWindow> window;
         juce::PluginDescription description;
-        juce::String descriptionXml, error;
+        juce::String descriptionXml, error, errorCode, errorDetail;
         juce::MemoryBlock savedState;
         std::atomic<bool> assigned { false }, ready { false }, loading { false }, bypassed { false };
-        std::atomic<bool> panicRequested { true }, delayResetRequested { true }, runtimeError { false };
+        std::atomic<bool> panicRequested { true }, delayResetRequested { true }, runtimeError { false }, runtimeLayoutChanged { false };
         std::atomic<int> latency { 0 };
         std::atomic<std::uint64_t> generation { 1 };
         juce::String status { "empty" };
-        int processingChannels = 2, outputChannels = 2;
-        juce::AudioBuffer<float> processing, output;
+        int processingChannels = 2, outputChannels = 2, mainOutputOffset = 0;
+        int totalOutputChannels = 2, inputChannels = 0;
+        juce::AudioBuffer<float> processing, processView, output;
         juce::MidiBuffer processMidi;
         std::array<MidiEvent, midiEventCapacity> midi {};
         int midiCount = 0, delayCursor = 0;
@@ -199,7 +228,9 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
         std::uint64_t generation = 0;
     };
 
-    Impl()
+    explicit Impl (const juce::File& requestedCatalogue)
+        : catalogueFile (requestedCatalogue == juce::File() ? defaultCatalogueFile() : requestedCatalogue),
+          catalogueLock ("LibertyArrangiaCatalogue-" + juce::String::toHexString (catalogueFile.getFullPathName().hashCode64()))
     {
         juce::addDefaultFormatsToManager (formats);
         for (auto& slot : slots)
@@ -234,12 +265,110 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
             setError ("The native message loop is unavailable.");
     }
 
-    void start() { post ([] (Impl& rack) { rack.startTimerHz (20); }); }
+    void start() { post ([] (Impl& rack) { rack.restoreCatalogue(); rack.startTimerHz (20); }); }
 
     void setError (const juce::String& message)
     {
         const juce::ScopedLock guard (metadataLock);
         error = message;
+        revision.fetch_add (1);
+    }
+
+    void addDiagnostic (const juce::String& code, const juce::String& message,
+                        const juce::String& path = {}, const juce::String& format = {},
+                        const juce::String& name = {}, const juce::String& detail = {})
+    {
+        auto entry = object();
+        put (entry, "code", code); put (entry, "message", message);
+        put (entry, "path", path); put (entry, "format", format);
+        put (entry, "name", name); put (entry, "detail", detail.substring (0, 4096));
+        const juce::ScopedLock guard (metadataLock);
+        if (diagnostics.size() >= maximumDiagnostics) diagnostics.remove (0);
+        diagnostics.add (entry);
+        catalogueDirty = true;
+        revision.fetch_add (1);
+    }
+
+    bool mergeCatalogue (const juce::var& data, bool restoreMetadata)
+    {
+        if (! data.isObject() || static_cast<int> (data["version"]) != 1
+            || data["architecture"].toString() != processArchitecture())
+            return false;
+        auto xml = juce::parseXML (data["knownPlugins"].toString());
+        if (xml == nullptr || ! xml->hasTagName ("KNOWNPLUGINS")) return false;
+        juce::KnownPluginList cached;
+        cached.recreateFromXml (*xml);
+        for (const auto& description : cached.getTypes())
+            if (description.isInstrument && supportedFormat (description.pluginFormatName)
+                && ! selfDescription (description) && known.getNumTypes() < maximumCatalogueEntries)
+                known.addType (description);
+        if (const auto* paths = data["extraSearchPaths"].getArray())
+            for (const auto& path : *paths)
+                if (path.isString() && juce::File::isAbsolutePath (path.toString())
+                    && path.toString().length() < 8192 && extraSearchPaths.size() < 64)
+                    extraSearchPaths.addIfNotAlreadyThere (path.toString());
+        if (restoreMetadata)
+        {
+            const juce::ScopedLock guard (metadataLock);
+            if (const auto* entries = data["diagnostics"].getArray())
+                for (const auto& entry : *entries)
+                    if (entry.isObject() && entry["code"].isString() && entry["message"].isString()
+                        && diagnostics.size() < maximumDiagnostics)
+                        diagnostics.add (entry);
+        }
+        return true;
+    }
+
+    void restoreCatalogue()
+    {
+        if (! catalogueFile.existsAsFile()) return;
+        const bool valid = catalogueFile.getSize() <= maximumCatalogueBytes
+            && mergeCatalogue (juce::JSON::parse (catalogueFile.loadFileAsString()), true);
+        {
+            const juce::ScopedLock guard (metadataLock);
+            catalogueLoaded = valid;
+            if (! valid) catalogueError = "The saved instrument catalogue could not be read. Scan installed instruments again.";
+        }
+        known.sort (juce::KnownPluginList::sortAlphabetically, true);
+        revision.fetch_add (1);
+    }
+
+    void saveCatalogue()
+    {
+        if (! catalogueDirty || ! catalogueLock.enter (0)) return;
+        struct Unlock { juce::InterProcessLock& lock; ~Unlock() { lock.exit(); } } unlock { catalogueLock };
+        // A second ARRANGIA instance may have discovered other instruments.
+        // Merge under a nonblocking file lock before the atomic replacement.
+        if (catalogueFile.existsAsFile() && catalogueFile.getSize() <= maximumCatalogueBytes)
+            mergeCatalogue (juce::JSON::parse (catalogueFile.loadFileAsString()), false);
+        auto data = object();
+        put (data, "version", 1); put (data, "architecture", processArchitecture());
+        put (data, "knownPlugins", known.createXml()->toString());
+        juce::Array<juce::var> paths;
+        for (const auto& path : extraSearchPaths) paths.add (path);
+        put (data, "extraSearchPaths", paths);
+        {
+            const juce::ScopedLock guard (metadataLock);
+            put (data, "diagnostics", diagnostics);
+        }
+        const auto text = juce::JSON::toString (data, false);
+        bool success = text.getNumBytesAsUTF8() <= static_cast<std::size_t> (maximumCatalogueBytes)
+            && catalogueFile.getParentDirectory().createDirectory().wasOk();
+        if (success)
+        {
+            juce::TemporaryFile temporary (catalogueFile);
+            success = temporary.getFile().replaceWithText (text)
+                && temporary.overwriteTargetFileWithTemporary();
+        }
+        {
+            const juce::ScopedLock guard (metadataLock);
+            catalogueSaved = success;
+            catalogueError = success ? juce::String()
+                : "The instrument catalogue could not be saved. Check access to the ARRANGIA settings folder.";
+        }
+        // A write failure is reported once, and retried after the next explicit
+        // catalogue change, never continuously on every audio/UI timer tick.
+        catalogueDirty = false;
         revision.fetch_add (1);
     }
 
@@ -261,8 +390,11 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
     void shutdownOnMessageThread()
     {
         stopTimer();
+        ++scanGeneration;
         scanItems.clear();
+        activeScanItem.reset(); directoryCursor.reset(); discoveryDirectories.clear();
         scanning.store (false);
+        saveCatalogue();
         for (auto& item : slots)
         {
             const juce::ScopedLock guard (item->lock);
@@ -308,7 +440,8 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
         {
             auto& slot = *item;
             const juce::ScopedLock guard (slot.lock);
-            slot.processing.setSize (2, blockSize);
+            slot.processing.setSize (juce::jmax (2, slot.processingChannels), blockSize);
+            slot.processView.setDataToReferTo (slot.processing.getArrayOfWritePointers(), slot.processingChannels, blockSize);
             slot.output.setSize (2, blockSize);
             slot.processing.clear();
             slot.output.clear();
@@ -434,6 +567,17 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
                 slot.panicRequested.store (true);
                 continue;
             }
+            // A vendor editor may change its buses after loading. Never pass
+            // fewer channel pointers than the native processor now expects.
+            if (slot.instance->getTotalNumOutputChannels() > slot.processingChannels
+                || slot.instance->getTotalNumInputChannels() > slot.processingChannels
+                || slot.instance->getMainBusNumOutputChannels() != slot.outputChannels)
+            {
+                slot.runtimeLayoutChanged.store (true);
+                slot.ready.store (false);
+                slot.generation.fetch_add (1);
+                continue;
+            }
             slot.processMidi.clear();
             const bool reset = slot.panicRequested.exchange (false);
             if (reset)
@@ -459,12 +603,14 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
                         slot.silentUntilNoteOn = false;
                 }
             slot.processing.clear (start, count);
-            juce::AudioBuffer<float> view (slot.processing.getArrayOfWritePointers(), slot.processingChannels, start, count);
+            // Reuse the channel-pointer table as well as the sample storage.
+            // A temporary AudioBuffer would allocate above 31 channels.
+            slot.processView.setDataToReferTo (slot.processing.getArrayOfWritePointers(), slot.processingChannels, start, count);
             try
             {
                 if (reset)
                     slot.instance->reset();
-                slot.instance->processBlock (view, slot.processMidi);
+                slot.instance->processBlock (slot.processView, slot.processMidi);
                 slot.latency.store (juce::jmax (0, slot.instance->getLatencySamples()), std::memory_order_relaxed);
             }
             catch (...)
@@ -478,8 +624,8 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
             if (ownLatency > maximumLatencySamples || slot.silentUntilNoteOn)
                 continue;
             const int delaySamples = juce::jlimit (0, maximumLatencySamples, blockLatency - ownLatency);
-            const auto* left = slot.processing.getReadPointer (0, start);
-            const auto* right = slot.processing.getReadPointer (slot.outputChannels == 1 ? 0 : 1, start);
+            const auto* left = slot.processing.getReadPointer (slot.mainOutputOffset, start);
+            const auto* right = slot.processing.getReadPointer (slot.mainOutputOffset + (slot.outputChannels == 1 ? 0 : 1), start);
             auto* outLeft = slot.output.getWritePointer (0, start);
             auto* outRight = slot.output.getWritePointer (1, start);
             for (int sample = 0; sample < count; ++sample)
@@ -498,6 +644,91 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
         }
     }
 
+    void queueCandidate (juce::AudioPluginFormat* format, const juce::String& identifier)
+    {
+        const auto key = format->getName() + "|" + identifier;
+        if (! scanSeen.insert (key).second) return;
+        if (selfIdentifier (identifier))
+        {
+            addDiagnostic ("self-host", "ARRANGIA cannot host itself.", identifier, format->getName());
+            return;
+        }
+        // AU's registry also enumerates every audio effect. Their type is
+        // known without loading them or opening their licensing interfaces.
+        if (format->getName() == "AudioUnit" && identifier.startsWith ("AudioUnit:")
+            && ! identifier.fromLastOccurrenceOf ("/", false, false).startsWith ("aumu,"))
+        {
+            addDiagnostic ("not-instrument", "This plug-in is an audio effect, not a MIDI instrument.",
+                           identifier, format->getName(), format->getNameOfPluginFromIdentifier (identifier));
+            const juce::ScopedLock guard (metadataLock); ++scanRejected;
+            return;
+        }
+        if (scanItems.size() >= maximumCatalogueEntries)
+        {
+            if (! scanLimitReported)
+                addDiagnostic ("scan-limit", "The scan reached the plug-in limit. Choose a smaller folder.", identifier);
+            scanLimitReported = true;
+            return;
+        }
+        scanItems.push_back ({ format, identifier });
+        const juce::ScopedLock guard (metadataLock);
+        scanTotal = static_cast<int> (scanItems.size());
+    }
+
+    bool queuePluginFile (const juce::File& file)
+    {
+        bool recognised = false;
+        for (auto* format : formats.getFormats())
+            if (supportedFormat (format->getName())
+                && (format->getName() != "AudioUnit" || file.hasFileExtension ("component"))
+                && format->fileMightContainThisPluginType (file.getFullPathName()))
+            {
+                queueCandidate (format, file.getFullPathName());
+                recognised = true;
+            }
+        return recognised;
+    }
+
+    void queueDirectory (const juce::File& directory)
+    {
+        const auto target = directory.isSymbolicLink() ? directory.getLinkedTarget() : directory;
+        if (! target.isDirectory() || ! visitedDirectories.insert (target.getFullPathName()).second) return;
+        if (visitedDirectories.size() > 8192)
+        {
+            if (! scanLimitReported)
+                addDiagnostic ("scan-limit", "The scan reached the folder limit. Choose a smaller folder.", directory.getFullPathName());
+            scanLimitReported = true;
+            return;
+        }
+        discoveryDirectories.push_back (target);
+    }
+
+    void finishScan (bool cancelled)
+    {
+        scanning.store (false);
+        activeScanItem.reset();
+        scanBusy = false;
+        directoryCursor.reset();
+        discoveryDirectories.clear();
+        scanItems.clear();
+        {
+            const juce::ScopedLock guard (metadataLock);
+            scanPhase = cancelled ? "cancelled" : "complete";
+            currentScanFile.clear();
+        }
+        known.sort (juce::KnownPluginList::sortAlphabetically, true);
+        catalogueDirty = true;
+        saveCatalogue();
+        revision.fetch_add (1);
+    }
+
+    void cancelScan()
+    {
+        if (! scanning.load()) return;
+        ++scanGeneration; // An outstanding native AU creation is discarded on return.
+        finishScan (true);
+    }
+
     void scan (const juce::File* selected)
     {
         if (scanning.load())
@@ -505,97 +736,262 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
             setError ("An instrument scan is already running.");
             return;
         }
-        scanItems.clear();
-        scanPosition = 0;
-        setError ({});
-        if (selected != nullptr && (! selected->exists() || selfIdentifier (selected->getFullPathName())))
+        ++scanGeneration;
+        scanItems.clear(); scanSeen.clear(); visitedDirectories.clear();
+        discoveryDirectories.clear(); directoryCursor.reset(); activeScanItem.reset();
+        scanPosition = 0; scanBusy = false; scanLimitReported = false;
         {
-            setError (selected->exists() ? "ARRANGIA cannot host itself." : "The selected plug-in file is missing.");
-            return;
+            const juce::ScopedLock guard (metadataLock);
+            error.clear(); diagnostics.clear(); searchPaths.clear(); currentScanFile.clear();
+            scanCompleted = scanTotal = scanAccepted = scanRejected = 0;
+            scanPhase = "discovering";
         }
-        for (auto* format : formats.getFormats())
+        if (selected != nullptr)
         {
-            if (! supportedFormat (format->getName()))
-                continue;
-            juce::StringArray candidates;
-            if (selected != nullptr)
             {
-                if (format->fileMightContainThisPluginType (selected->getFullPathName()))
-                    candidates.add (selected->getFullPathName());
+                const juce::ScopedLock guard (metadataLock);
+                searchPaths.add (selected->getFullPathName());
             }
-            else
+            if (! selected->exists())
             {
-                candidates = format->searchPathsForPlugins (format->getDefaultLocationsToSearch(), true, false);
+                setError ("The selected plug-in file or folder is missing.");
+                addDiagnostic ("missing-file", "The selected plug-in file or folder is missing.", selected->getFullPathName());
+                finishScan (false); return;
             }
-            for (const auto& candidate : candidates)
-                if (! selfIdentifier (candidate) && scanItems.size() < 4096)
-                    scanItems.push_back ({ format, candidate });
+            if (! queuePluginFile (*selected))
+            {
+                if (selected->isDirectory())
+                {
+                    queueDirectory (*selected);
+                    extraSearchPaths.addIfNotAlreadyThere (selected->getFullPathName());
+                }
+                else
+                {
+                    setError ("Select an installed VST3 or Audio Unit plug-in, or a folder containing them.");
+                    addDiagnostic ("unsupported-format", "Select an installed VST3 or Audio Unit plug-in, or a folder containing them.", selected->getFullPathName());
+                    finishScan (false); return;
+                }
+            }
         }
-        scanning.store (! scanItems.empty());
-        if (scanItems.empty())
-            setError ("No compatible VST3 or Audio Unit instrument files were found.");
+        else
+        {
+            for (auto* format : formats.getFormats())
+            {
+                if (! supportedFormat (format->getName())) continue;
+                if (format->getName() == "AudioUnit")
+                {
+                    // This is a registry enumeration, not a synchronous batch
+                    // instantiation. The supported AU scope remains AUv2.
+                    for (const auto& identifier : format->searchPathsForPlugins ({}, false, false))
+                        queueCandidate (format, identifier);
+                   #if JUCE_MAC
+                    const juce::ScopedLock guard (metadataLock);
+                    searchPaths.addIfNotAlreadyThere ("/Library/Audio/Plug-Ins/Components");
+                    searchPaths.addIfNotAlreadyThere (juce::File ("~/Library/Audio/Plug-Ins/Components").getFullPathName());
+                   #endif
+                }
+                else
+                {
+                    const auto locations = format->getDefaultLocationsToSearch();
+                    for (int i = 0; i < locations.getNumPaths(); ++i)
+                    {
+                        queueDirectory (locations[i]);
+                        const juce::ScopedLock guard (metadataLock);
+                        searchPaths.addIfNotAlreadyThere (locations[i].getFullPathName());
+                    }
+                }
+            }
+            for (const auto& path : extraSearchPaths)
+            {
+                queueDirectory (juce::File (path));
+                const juce::ScopedLock guard (metadataLock);
+                searchPaths.addIfNotAlreadyThere (path);
+            }
+        }
+        scanning.store (true);
+        revision.fetch_add (1);
+    }
+
+    void discoverNext()
+    {
+        const auto deadline = juce::Time::getMillisecondCounterHiRes() + 4.0;
+        for (int visited = 0; visited < 96 && juce::Time::getMillisecondCounterHiRes() < deadline; ++visited)
+        {
+            if (directoryCursor == nullptr)
+            {
+                if (discoveryDirectories.empty()) break;
+                const auto directory = discoveryDirectories.front(); discoveryDirectories.pop_front();
+                directoryCursor = std::make_unique<juce::RangedDirectoryIterator>
+                    (directory, false, "*", juce::File::findFilesAndDirectories | juce::File::ignoreHiddenFiles);
+                const juce::ScopedLock guard (metadataLock);
+                currentScanFile = directory.getFullPathName();
+            }
+            if (*directoryCursor == juce::RangedDirectoryIterator())
+            {
+                directoryCursor.reset(); continue;
+            }
+            const auto file = (**directoryCursor).getFile();
+            ++(*directoryCursor);
+            if (file.hasFileExtension ("appex;app;framework")) continue;
+            if (! queuePluginFile (file) && file.isDirectory()) queueDirectory (file);
+            // Never descend into a VST3/AU bundle: its internal executables are
+            // not separate plug-ins and its resources can contain huge trees.
+        }
+        revision.fetch_add (1);
+    }
+
+    void acceptScanResults (const ScanItem& item, const juce::OwnedArray<juce::PluginDescription>& found,
+                            const juce::String& detail = {})
+    {
+        if (found.isEmpty())
+        {
+            addDiagnostic ("scan-empty", "The native scan returned no instrument description. Check the plug-in installation and architecture.",
+                           item.identifier, item.format->getName(), item.format->getNameOfPluginFromIdentifier (item.identifier), detail);
+            const juce::ScopedLock guard (metadataLock); ++scanRejected;
+        }
+        for (const auto* description : found)
+        {
+            if (! description->isInstrument || selfDescription (*description))
+            {
+                addDiagnostic (selfDescription (*description) ? "self-host" : "not-instrument",
+                    selfDescription (*description) ? "ARRANGIA cannot host itself." : "This plug-in is an audio effect, not a MIDI instrument.",
+                    item.identifier, item.format->getName(), description->name);
+                const juce::ScopedLock guard (metadataLock); ++scanRejected;
+            }
+            else if (known.getNumTypes() < maximumCatalogueEntries
+                     || known.getTypeForIdentifierString (description->createIdentifierString()) != nullptr)
+            {
+                // VST3 moduleinfo may report unknown channel counts as zero.
+                // The live MIDI/main bus layout is checked after loading.
+                known.addType (*description);
+                const juce::ScopedLock guard (metadataLock); ++scanAccepted;
+            }
+        }
+        activeScanItem.reset(); scanBusy = false;
+        {
+            const juce::ScopedLock guard (metadataLock); ++scanCompleted;
+        }
+        catalogueDirty = true;
         revision.fetch_add (1);
     }
 
     void scanNext()
     {
-        if (! scanning.load() || scanPosition >= scanItems.size())
-            return;
-        const auto& item = scanItems[scanPosition++];
+        if (! scanning.load() || scanBusy) return;
+        if (directoryCursor != nullptr || ! discoveryDirectories.empty())
+        {
+            discoverNext(); return;
+        }
+        if (! activeScanItem.has_value())
+        {
+            if (scanPosition >= scanItems.size()) { finishScan (false); return; }
+            activeScanItem = scanItems[scanPosition++];
+            {
+                const juce::ScopedLock guard (metadataLock);
+                scanPhase = "scanning"; currentScanFile = activeScanItem->identifier;
+            }
+            // Yield once so the editor can display the actual next plug-in and
+            // service Cancel before its native scanner is entered.
+            revision.fetch_add (1); return;
+        }
+        const auto item = *activeScanItem;
         try
         {
+            juce::PluginDescription candidate; candidate.fileOrIdentifier = item.identifier;
+            candidate.pluginFormatName = item.format->getName();
+            if (item.format->requiresUnblockedMessageThreadDuringCreation (candidate))
+            {
+                scanBusy = true;
+                const auto token = scanGeneration;
+                const auto weak = weak_from_this();
+                formats.createPluginInstanceAsync (candidate, sampleRate.load(), capacity.load(),
+                    [weak, token, item] (std::unique_ptr<juce::AudioPluginInstance> instance, const juce::String& reason)
+                    {
+                        const auto rack = weak.lock();
+                        if (rack == nullptr || rack->shuttingDown.load() || rack->scanGeneration != token || ! rack->scanning.load()) return;
+                        juce::OwnedArray<juce::PluginDescription> found;
+                        juce::String diagnostic = reason;
+                        try
+                        {
+                            if (instance != nullptr)
+                            {
+                                auto description = std::make_unique<juce::PluginDescription>();
+                                instance->fillInPluginDescription (*description);
+                                found.add (description.release());
+                            }
+                        }
+                        catch (...) { diagnostic = "The plug-in scanner raised a native exception."; }
+                        rack->acceptScanResults (item, found, diagnostic);
+                    });
+                return;
+            }
             juce::OwnedArray<juce::PluginDescription> found;
             item.format->findAllTypesForFile (found, item.identifier);
-            // VST3's fast moduleinfo scan reports unknown channel counts as 0.
-            // configure() validates the real MIDI and audio buses after loading.
-            for (const auto* description : found)
-                if (description->isInstrument && ! selfDescription (*description))
-                    known.addType (*description);
+            acceptScanResults (item, found);
+        }
+        catch (const std::exception& exception)
+        {
+            juce::OwnedArray<juce::PluginDescription> empty;
+            acceptScanResults (item, empty, juce::String::fromUTF8 (exception.what()));
         }
         catch (...)
         {
-            setError ("A plug-in could not be scanned: " + item.identifier);
+            juce::OwnedArray<juce::PluginDescription> empty;
+            acceptScanResults (item, empty, "The plug-in scanner raised a native exception.");
         }
-        if (scanPosition >= scanItems.size())
-        {
-            scanning.store (false);
-            scanItems.clear();
-            known.sort (juce::KnownPluginList::sortAlphabetically, true);
-        }
-        revision.fetch_add (1);
     }
 
-    bool configure (juce::AudioPluginInstance& instance, int& processingChannels, int& outputs)
+    bool configure (juce::AudioPluginInstance& instance, Slot& slot)
     {
         if (! instance.acceptsMidi() || instance.getBusCount (false) < 1)
             return false;
-        instance.disableNonMainBuses();
+        const auto initial = instance.getBusesLayout();
+        const auto acceptLayout = [&]
+        {
+            const auto main = instance.getMainBusNumOutputChannels();
+            const auto channels = juce::jmax (instance.getTotalNumInputChannels(), instance.getTotalNumOutputChannels());
+            if (main < 1 || main > 2 || channels < main || channels > maximumHostedChannels)
+                return false;
+            slot.outputChannels = main;
+            slot.processingChannels = channels;
+            slot.mainOutputOffset = instance.getChannelIndexInProcessBlockBuffer (false, 0, 0);
+            slot.totalOutputChannels = instance.getTotalNumOutputChannels();
+            slot.inputChannels = instance.getTotalNumInputChannels();
+            return slot.mainOutputOffset >= 0 && slot.mainOutputOffset + main <= channels;
+        };
+        // Prefer a lean mono/stereo layout, but do not require instruments to
+        // disable fixed auxiliary outputs. Some samplers reject that request.
         for (const int outputCount : { 2, 1 })
             for (const int inputCount : { 0, outputCount })
             {
-                auto layout = instance.getBusesLayout();
+                auto layout = initial;
                 for (auto& bus : layout.inputBuses) bus = juce::AudioChannelSet::disabled();
                 for (auto& bus : layout.outputBuses) bus = juce::AudioChannelSet::disabled();
                 layout.outputBuses.getReference (0) = juce::AudioChannelSet::canonicalChannelSet (outputCount);
                 if (! layout.inputBuses.isEmpty() && inputCount != 0)
                     layout.inputBuses.getReference (0) = juce::AudioChannelSet::canonicalChannelSet (inputCount);
-                if (instance.setBusesLayout (layout))
-                {
-                    outputs = instance.getTotalNumOutputChannels();
-                    processingChannels = juce::jmax (instance.getTotalNumInputChannels(), outputs);
-                    if (outputs >= 1 && outputs <= 2 && processingChannels <= 2)
-                        return true;
-                }
+                if (instance.setBusesLayout (layout) && acceptLayout()) return true;
             }
+        if (instance.setBusesLayout (initial) && acceptLayout()) return true;
+        // A plug-in may require auxiliaries yet allow its main bus to change.
+        for (const int outputCount : { 2, 1 })
+        {
+            auto layout = initial;
+            layout.outputBuses.getReference (0) = juce::AudioChannelSet::canonicalChannelSet (outputCount);
+            if (instance.setBusesLayout (layout) && acceptLayout()) return true;
+        }
         return false;
     }
 
-    void failSlot (Slot& slot, const juce::String& message, bool missing)
+    void failSlot (Slot& slot, const juce::String& message, bool missing,
+                   const juce::String& code = "load-failed", const juce::String& detail = {})
     {
         slot.ready.store (false);
         slot.loading.store (false);
         slot.status = missing ? "missing" : "error";
         slot.error = message;
+        slot.errorCode = code; slot.errorDetail = detail;
+        addDiagnostic (code, message, slot.description.fileOrIdentifier, slot.description.pluginFormatName, slot.description.name, detail);
         slot.latency.store (0);
         slot.generation.fetch_add (1);
         revision.fetch_add (1);
@@ -618,9 +1014,10 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
             slot.description = description;
             slot.descriptionXml = description.createXml()->toString();
             slot.savedState = state;
-            slot.error.clear();
+            slot.error.clear(); slot.errorCode.clear(); slot.errorDetail.clear();
             slot.status = "loading";
             slot.runtimeError.store (false);
+            slot.runtimeLayoutChanged.store (false);
             slot.panicRequested.store (true);
             slot.delayResetRequested.store (true);
             slot.latency.store (0);
@@ -650,7 +1047,7 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
                     return;
                 if (instance == nullptr)
                 {
-                    rack->failSlot (target, reason.isNotEmpty() ? reason : "The instrument could not be loaded.", false);
+                    rack->failSlot (target, "The instrument could not be loaded. Check its architecture, installation and licence.", false, "load-failed", reason);
                     return;
                 }
                 try
@@ -664,11 +1061,17 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
                     }
                     if (state.getSize() != 0)
                         instance->setStateInformation (state.getData(), static_cast<int> (state.getSize()));
-                    if (! rack->configure (*instance, target.processingChannels, target.outputChannels))
+                    if (! rack->configure (*instance, target))
                     {
-                        rack->failSlot (target, "The instrument must accept MIDI and support mono or stereo output.", false);
+                        rack->failSlot (target, "The instrument must accept MIDI and provide a mono or stereo main output.", false, "unsupported-layout",
+                            "MIDI input: " + juce::String (instance->acceptsMidi() ? "yes" : "no")
+                            + "; main output: " + juce::String (instance->getMainBusNumOutputChannels())
+                            + "; total output: " + juce::String (instance->getTotalNumOutputChannels()));
                         return;
                     }
+                    target.processing.setSize (juce::jmax (2, target.processingChannels), rack->capacity.load());
+                    target.processing.clear();
+                    target.processView.setDataToReferTo (target.processing.getArrayOfWritePointers(), target.processingChannels, rack->capacity.load());
                     instance->setPlayHead (&rack->playHead);
                     instance->setRateAndBufferSizeDetails (rack->sampleRate.load(), rack->capacity.load());
                     instance->prepareToPlay (rack->sampleRate.load(), rack->capacity.load());
@@ -682,6 +1085,8 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
                     target.latency.store (latency);
                     target.instance = std::move (instance);
                     target.instance->addListener (&target);
+                    rack->known.addType (target.description);
+                    rack->catalogueDirty = true;
                     target.status = "ready";
                     target.loading.store (false);
                     target.ready.store (true);
@@ -721,7 +1126,7 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
         slot.descriptionXml.clear();
         slot.savedState.reset();
         slot.status = "empty";
-        slot.error.clear();
+        slot.error.clear(); slot.errorCode.clear(); slot.errorDetail.clear();
         slot.latency.store (0);
         slot.panicRequested.store (true);
         slot.delayResetRequested.store (true);
@@ -779,6 +1184,7 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
             put (entry, "manufacturer", description.manufacturerName);
             put (entry, "format", description.pluginFormatName);
             put (entry, "version", description.version);
+            put (entry, "path", description.fileOrIdentifier);
             put (entry, "inputs", description.numInputChannels);
             put (entry, "outputs", description.numOutputChannels);
             catalogue.add (entry);
@@ -787,9 +1193,22 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
         put (result, "formats", formatNames);
         put (result, "catalog", catalogue);
         put (result, "scanning", scanning.load());
+        put (result, "architecture", processArchitecture());
         {
             const juce::ScopedLock guard (metadataLock);
             put (result, "error", error);
+            auto progress = object();
+            put (progress, "phase", scanPhase); put (progress, "completed", scanCompleted);
+            put (progress, "total", scanTotal); put (progress, "currentFile", currentScanFile);
+            put (progress, "accepted", scanAccepted); put (progress, "rejected", scanRejected);
+            put (result, "scan", progress);
+            juce::Array<juce::var> paths;
+            for (const auto& path : searchPaths) paths.add (path);
+            put (result, "searchPaths", paths); put (result, "diagnostics", diagnostics);
+            auto persistence = object();
+            put (persistence, "path", catalogueFile.getFullPathName());
+            put (persistence, "loaded", catalogueLoaded); put (persistence, "saved", catalogueSaved);
+            put (persistence, "error", catalogueError); put (result, "catalogPersistence", persistence);
         }
         auto entries = object();
         for (std::size_t i = 0; i < slots.size(); ++i)
@@ -804,6 +1223,7 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
             put (entry, "name", slot.description.name);
             put (entry, "format", slot.description.pluginFormatName);
             put (entry, "error", slot.error);
+            put (entry, "errorCode", slot.errorCode); put (entry, "errorDetail", slot.errorDetail);
             put (entry, "bypassed", slot.bypassed.load());
             put (entry, "hasAssignment", slot.assigned.load());
             put (entry, "loaded", slot.ready.load());
@@ -811,6 +1231,8 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
             put (entry, "editorOpen", slot.window != nullptr);
             put (entry, "generation", static_cast<juce::int64> (slot.generation.load()));
             put (entry, "latencySamples", slot.latency.load());
+            put (entry, "inputs", slot.inputChannels); put (entry, "outputs", slot.totalOutputChannels);
+            put (entry, "mainOutputChannels", slot.outputChannels);
             put (entries, musicianIds[i], entry);
         }
         put (result, "slots", entries);
@@ -922,7 +1344,7 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
             slot.description = entry.description;
             slot.descriptionXml = entry.xml;
             slot.savedState = entry.state;
-            slot.error.clear();
+            slot.error.clear(); slot.errorCode.clear(); slot.errorDetail.clear();
             slot.panicRequested.store (true);
             slot.delayResetRequested.store (true);
             entry.generation = slot.generation.fetch_add (1) + 1;
@@ -947,8 +1369,14 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
         if (shuttingDown.load())
             return;
         scanNext();
+        if (! scanning.load()) saveCatalogue();
         for (auto& slot : slots)
         {
+            if (slot->runtimeLayoutChanged.exchange (false))
+            {
+                const juce::ScopedLock guard (slot->lock);
+                failSlot (*slot, "The instrument changed its audio buses. Reload it to use the new layout.", false, "layout-changed");
+            }
             if (slot->runtimeError.exchange (false))
             {
                 const juce::ScopedLock guard (slot->lock);
@@ -975,6 +1403,8 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
             stateChanged();
     }
 
+    juce::File catalogueFile;
+    juce::InterProcessLock catalogueLock;
     juce::AudioPluginFormatManager formats;
     juce::KnownPluginList known;
     std::array<std::unique_ptr<Slot>, slotCount> slots;
@@ -984,12 +1414,23 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
     std::atomic<double> sampleRate { 44100.0 };
     std::atomic<int> capacity { 512 }, latencySamples { 0 };
     mutable juce::CriticalSection metadataLock;
-    juce::String error;
+    juce::String error, catalogueError;
+    juce::Array<juce::var> diagnostics;
+    juce::StringArray searchPaths, extraSearchPaths;
+    bool catalogueDirty = false, catalogueLoaded = false, catalogueSaved = false;
+    juce::String scanPhase { "idle" }, currentScanFile;
+    int scanCompleted = 0, scanTotal = 0, scanAccepted = 0, scanRejected = 0;
     juce::CriticalSection callbackLock;
     std::function<void (int)> latencyChanged;
     std::function<void()> stateChanged;
     int lastNotifiedLatency = -1;
     std::vector<ScanItem> scanItems;
+    std::optional<ScanItem> activeScanItem;
+    std::set<juce::String> scanSeen, visitedDirectories;
+    std::deque<juce::File> discoveryDirectories;
+    std::unique_ptr<juce::RangedDirectoryIterator> directoryCursor;
+    std::uint64_t scanGeneration = 0;
+    bool scanBusy = false, scanLimitReported = false;
     std::size_t scanPosition = 0;
     RackPlayHead playHead;
     juce::AudioPlayHead::PositionInfo blockPosition;
@@ -997,7 +1438,8 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
     bool blockValid = false;
 };
 
-HostedInstrumentRack::HostedInstrumentRack() : impl (std::make_shared<Impl>()) { impl->start(); }
+HostedInstrumentRack::HostedInstrumentRack() : HostedInstrumentRack (juce::File()) {}
+HostedInstrumentRack::HostedInstrumentRack (const juce::File& catalogue) : impl (std::make_shared<Impl> (catalogue)) { impl->start(); }
 HostedInstrumentRack::~HostedInstrumentRack() { impl->shutdown(); }
 void HostedInstrumentRack::prepare (double rate, int blockSize) { impl->prepare (rate, blockSize); }
 void HostedInstrumentRack::release() { impl->release(); }
@@ -1040,6 +1482,7 @@ void HostedInstrumentRack::setStateChangedCallback (std::function<void()> callba
 }
 void HostedInstrumentRack::scanDefaultLocations() { impl->post ([] (Impl& rack) { rack.scan (nullptr); }); }
 void HostedInstrumentRack::scanFile (const juce::File& file) { impl->post ([file] (Impl& rack) { rack.scan (&file); }); }
+void HostedInstrumentRack::cancelScan() { impl->post ([] (Impl& rack) { rack.cancelScan(); }); }
 void HostedInstrumentRack::load (int slot, const juce::String& id) { if (validSlot (slot)) impl->post ([slot, id] (Impl& rack) { rack.load (slot, id); }); }
 void HostedInstrumentRack::remove (int slot)
 {

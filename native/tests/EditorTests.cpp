@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <functional>
 #include <iostream>
 #include <memory>
@@ -87,6 +88,15 @@ if (!globalThis.__arrangiaEditorTestErrors) {
 }
 const state=A.store.getState();
 const session=document.querySelector('select[data-bind="presetId"]');
+const visible=element=>{
+  if(!element||element.disabled)return false;
+  const r=element.getBoundingClientRect(),s=getComputedStyle(element);
+  return r.width>0&&r.height>0&&r.left>=-2&&r.top>=-2&&r.right<=document.documentElement.clientWidth+2&&r.bottom<=innerHeight+2&&
+    s.display!=='none'&&s.visibility==='visible'&&Number(s.opacity)>0&&s.pointerEvents!=='none';
+};
+const pluginEntry=document.getElementById('open-instrument-browser');
+const initial=globalThis.__JUCE__?.initialisationData?.arrangiaHost;
+const hostConfig=Array.isArray(initial)?initial[0]:initial;
 return {
   ready:document.readyState==='complete' && !root.inert && !root.hasAttribute('aria-busy') &&
         getComputedStyle(root).pointerEvents!=='none' && A.store.isEngineConnected(),
@@ -100,6 +110,10 @@ return {
   sessionName:state.sessionName, sessionLabel:session?.selectedOptions?.[0]?.textContent,
   master:state.master.volume,transpose:state.transpose,seed:state.seed,
   selectedMusician:state.selectedMusician,activeTab:state.activeTab,
+  language:A.i18n?.getLanguage(),documentLanguage:document.documentElement.lang,nativeLanguage:hostConfig?.language,
+  languageButtons:[...document.querySelectorAll('[data-action="set-language"]')].map(button=>({
+    code:button.dataset.value,label:button.textContent.trim(),pressed:button.getAttribute('aria-pressed')==='true',visible:visible(button)})),
+  pluginEntry:{visible:visible(pluginEntry),label:pluginEntry?.textContent.trim(),ariaLabel:pluginEntry?.getAttribute('aria-label')},
   pluginHost:A.plugins?.getState(),pluginSlotButtons:document.querySelectorAll('.musician-card [data-action="plugin-dialog"]').length,
   viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},
   fontsLoaded:!document.fonts || document.fonts.status==='loaded',
@@ -170,6 +184,7 @@ public:
         log ("Creating the production processor and restoring native state before opening its editor.");
         try
         {
+            isolateSettings();
             processor = std::make_unique<ArrangiaAudioProcessor>();
             auto state = processor->getSessionForUI();
             put (state, "sessionName", restoredName); put (state, "activeTab", "settings");
@@ -191,6 +206,15 @@ public:
         stopTimer();
         closeEditor();
         processor.reset();
+        restoreSettingsEnvironment();
+        if (settingsDirectory.isDirectory())
+        {
+            // This path was uniquely created by this process, never an existing
+            // user's preferences or WebView profile. Windows may retain a file
+            // briefly while its WebView process exits; report that explicitly.
+            put (report, "temporaryProfileRemoved", settingsDirectory.deleteRecursively());
+            writeReport();
+        }
     }
 
     void systemRequestedQuit() override
@@ -200,7 +224,43 @@ public:
     }
 
 private:
-    enum class Stage { handshake, mutate, awaitMutation, awaitHostAutomation, pluginDialog, selectLayout, inspectLayout, writeStaleCache, close, reopen, reopenHandshake, done };
+    enum class Stage { handshake, mutate, awaitMutation, awaitHostAutomation, pluginDialog, selectLayout, inspectLayout,
+                       switchLanguage, awaitLanguagePersistence, writeStaleCache, close, reopen, reopenHandshake, done };
+
+    static bool setSettingsEnvironment (const juce::String& value)
+    {
+       #if JUCE_WINDOWS
+        return _wputenv_s (L"ARRANGIA_SETTINGS_DIRECTORY", value.toWideCharPointer()) == 0;
+       #else
+        return value.isEmpty() ? unsetenv ("ARRANGIA_SETTINGS_DIRECTORY") == 0
+                               : setenv ("ARRANGIA_SETTINGS_DIRECTORY", value.toRawUTF8(), 1) == 0;
+       #endif
+    }
+
+    void isolateSettings()
+    {
+        const auto candidate = juce::File::getSpecialLocation (juce::File::tempDirectory)
+            .getChildFile ("arrangia-editor-tests-" + juce::Uuid().toString());
+        if (candidate.exists() || candidate.createDirectory().failed())
+            throw std::runtime_error ("Could not create an isolated native settings profile.");
+        settingsDirectory = candidate;
+        previousSettingsDirectory = juce::SystemStats::getEnvironmentVariable ("ARRANGIA_SETTINGS_DIRECTORY", {});
+        if (! setSettingsEnvironment (settingsDirectory.getFullPathName()))
+            throw std::runtime_error ("Could not isolate ARRANGIA's native settings environment.");
+        settingsRedirected = true;
+        put (report, "isolatedSettingsDirectory", settingsDirectory.getFullPathName());
+        if (settingsDirectory.getChildFile ("Preferences.json").exists())
+            throw std::runtime_error ("The new test profile unexpectedly contains a language preference.");
+    }
+
+    void restoreSettingsEnvironment()
+    {
+        if (settingsRedirected)
+        {
+            setSettingsEnvironment (previousSettingsDirectory);
+            settingsRedirected = false;
+        }
+    }
 
     void log (const juce::String& message)
     {
@@ -364,6 +424,28 @@ private:
         { fail ("The document is not running inside the required native WebView backend."); return false; }
         if (! static_cast<bool> (value["standalone"]))
         { fail ("A JUCEApplication test must identify its native transport as Standalone."); return false; }
+        const juce::String expectedLanguage = reopening ? "en" : "fr";
+        if (value["language"].toString() != expectedLanguage || value["documentLanguage"].toString() != expectedLanguage
+            || value["nativeLanguage"].toString() != expectedLanguage)
+        { put (report, "unexpectedLanguage", value); fail (reopening
+            ? "The reopened native editor did not restore the saved English preference."
+            : "A fresh native settings profile did not start in French."); return false; }
+        const auto* languages = value["languageButtons"].getArray();
+        if (languages == nullptr || languages->size() != 2)
+        { fail ("The native editor must expose both FR and EN language buttons."); return false; }
+        for (const auto* code : { "fr", "en" })
+        {
+            bool found = false;
+            for (const auto& button : *languages)
+                if (button["code"].toString() == code)
+                    found = static_cast<bool> (button["visible"])
+                        && button["label"].toString() == juce::String (code).toUpperCase()
+                        && static_cast<bool> (button["pressed"]) == (expectedLanguage == code);
+            if (! found) { fail ("A language button is absent, clipped, disabled or has the wrong selection state."); return false; }
+        }
+        const auto expectedPluginLabel = juce::String::fromUTF8 (reopening ? "Load a plug-in\xe2\x80\xa6" : "Charger un plug-in\xe2\x80\xa6");
+        if (! static_cast<bool> (value["pluginEntry"]["visible"]) || value["pluginEntry"]["label"].toString() != expectedPluginLabel)
+        { fail ("The native editor is missing a visible, explicitly labelled global plug-in loading button."); return false; }
         const auto expectedTranspose = reopening ? -5.0 : 7.0;
         const auto expectedMaster = reopening ? -9.0 : -11.5;
         const auto expectedSeed = reopening ? 2027 : 1776;
@@ -410,6 +492,7 @@ private:
                     {
                         if (! checkSnapshot (value, false)) return;
                         record ("Native session restored before interaction; inert/aria-busy cleared; eight tabs enabled", value);
+                        record ("Fresh native profile starts in French with visible FR/EN controls and explicit plug-in access", value);
                         setStage (Stage::mutate, "DOM control to native processor command");
                     });
                     break;
@@ -458,21 +541,70 @@ const state=Arrangia.plugins.getState();
 if(!state.received||!state.supported||!state.formats.includes('VST3'))throw new Error('Native plug-in host capabilities missing');
 const result={formats:state.formats,slots:Object.keys(state.slots),title:dialog.querySelector('h2')?.textContent};
 dialog.querySelector('[data-action="close-dialog"]').click();
+const globalButton=document.getElementById('open-instrument-browser');
+if(!globalButton||globalButton.disabled)throw new Error('Global plug-in loading button unavailable');
+globalButton.click();
+const globalDialog=document.querySelector('.plugin-dialog');
+if(!globalDialog)throw new Error('Global plug-in loading button did not open the chooser');
+if(globalDialog.querySelector('#plugin-musician')?.value!=='guitar')throw new Error('Global chooser did not target the selected musician');
+if(globalDialog.querySelector('h2')?.textContent.trim()!=='Charger un instrument externe')throw new Error('Global chooser title is not in French');
+result.globalTitle=globalDialog.querySelector('h2').textContent;
+globalDialog.querySelector('[data-action="close-dialog"]').click();
 return result;
 )JS", [this] (const juce::var& value)
                     {
-                        record ("Six instrument slots and plug-in chooser use the real native capability response", value);
+                        record ("Six instrument slots and global plug-in access open the real native chooser in French", value);
                         layoutIndex = 0;
                         setStage (Stage::selectLayout, "eight-tab layout checks at the reported native desktop size");
                     });
                     break;
                 case Stage::selectLayout: selectLayout(); break;
                 case Stage::inspectLayout: inspectLayout(); break;
+                case Stage::switchLanguage:
+                    sessionBeforeLanguageSwitch = juce::JSON::toString (processor->getSessionForUI(), true);
+                    evaluate (R"JS(
+const A=Arrangia,before=A.store.serialize();
+if(A.i18n.getLanguage()!=='fr'||document.documentElement.lang!=='fr')throw new Error('Expected French before language switch');
+const english=document.querySelector('[data-action="set-language"][data-value="en"]');
+if(!english||english.disabled)throw new Error('English language button unavailable');
+english.click();
+if(A.i18n.getLanguage()!=='en'||document.documentElement.lang!=='en')throw new Error('English button did not switch the interface');
+if(document.querySelector('[data-action="set-language"][data-value="en"]')?.getAttribute('aria-pressed')!=='true')throw new Error('English language selection is not exposed');
+if(document.getElementById('open-instrument-browser')?.textContent.trim()!=='Load a plug-in\u2026')throw new Error('Plugin loading button did not switch to English');
+if(document.getElementById('tab-settings')?.textContent.trim()!=='SETTINGS')throw new Error('Settings tab did not switch to English');
+const after=A.store.serialize();
+if(before!==after)throw new Error('Language switch changed the arrangement or session settings');
+return {language:A.i18n.getLanguage(),documentLanguage:document.documentElement.lang,sessionUnchanged:before===after,
+  pluginLabel:document.getElementById('open-instrument-browser').textContent.trim()};
+)JS", [this] (const juce::var& value)
+                    {
+                        record ("Visible EN button changes interface language without mutating the session", value);
+                        setStage (Stage::awaitLanguagePersistence, "native language preference saved outside the song");
+                    });
+                    break;
+                case Stage::awaitLanguagePersistence:
+                {
+                    if (juce::JSON::toString (processor->getSessionForUI(), true) != sessionBeforeLanguageSwitch)
+                    { fail ("The native processor session changed when switching interface language."); return; }
+                    const auto preferencesFile = settingsDirectory.getChildFile ("Preferences.json");
+                    if (! preferencesFile.existsAsFile()) break;
+                    const auto preferences = juce::JSON::parse (preferencesFile.loadFileAsString());
+                    if (preferences["language"].toString() != "en") break;
+                    if (static_cast<int> (preferences["version"]) != 1)
+                    { fail ("The native language preference has an invalid version."); return; }
+                    record ("Native language command saves English in the isolated user preference, outside session state", preferences);
+                    setStage (Stage::writeStaleCache, "editor close and reopen persistence");
+                    break;
+                }
                 case Stage::writeStaleCache:
                     evaluate (R"JS(
+const result={cacheWritten:false,languageCacheWritten:false};
 try {const stale=Arrangia.store.getState();stale.sessionName='WRONG browser cached session';stale.seed=9;
-stale.master.volume=0;localStorage.setItem(Arrangia.STORAGE_KEY,JSON.stringify(stale));return {cacheWritten:true};}
-catch(error){return {cacheWritten:false,reason:String(error)};}
+stale.master.volume=0;localStorage.setItem(Arrangia.STORAGE_KEY,JSON.stringify(stale));result.cacheWritten=true;}
+catch(error){result.reason=String(error);}
+try {localStorage.setItem(Arrangia.i18n.storageKey,'fr');result.languageCacheWritten=true;}
+catch(error){result.languageReason=String(error);}
+return result;
 )JS", [this] (const juce::var& value)
                     {
                         put (report, "staleBrowserCacheProbe", value);
@@ -496,7 +628,10 @@ catch(error){return {cacheWritten:false,reason:String(error)};}
                     evaluate (snapshotScript, [this] (const juce::var& value)
                     {
                         if (! checkSnapshot (value, true)) return;
+                        if (juce::JSON::toString (processor->getSessionForUI(), true) != sessionBeforeLanguageSwitch)
+                        { fail ("The native session changed across a language switch and editor reopen."); return; }
                         record ("Reopened native editor restores the same session and ignores stale browser cache", value);
+                        record ("English persists across real WebView destruction and reopen, overriding a stale French browser preference", value);
                         setStage (Stage::done, "capturing the reopened native window", 15000.0, 500.0);
                     });
                     break;
@@ -555,10 +690,25 @@ for(const heading of document.querySelectorAll('#workspace-panel .panel-heading 
   if(heading.scrollWidth>heading.clientWidth+2||heading.scrollHeight>heading.clientHeight+2)issues.push('Clipped panel title: '+heading.textContent);
 }
 if(!document.querySelector('#workspace-panel button,#workspace-panel input,#workspace-panel select'))issues.push('Workspace contains no controls');
+const controlEvidence=element=>{
+  if(!element)return {visible:false};
+  const r=element.getBoundingClientRect(),s=getComputedStyle(element);
+  const visible=!element.disabled&&r.width>0&&r.height>0&&r.left>=-2&&r.top>=-2&&r.right<=client+2&&r.bottom<=innerHeight+2&&
+    s.display!=='none'&&s.visibility==='visible'&&Number(s.opacity)>0&&s.pointerEvents!=='none';
+  const hit=visible?document.elementFromPoint(r.left+r.width/2,r.top+r.height/2):null;
+  return {visible:visible&&!!hit&&element.contains(hit),label:element.textContent.trim(),pressed:element.getAttribute('aria-pressed'),
+    bounds:{x:r.x,y:r.y,width:r.width,height:r.height}};
+};
+const pluginEntry=controlEvidence(document.getElementById('open-instrument-browser'));
+if(!pluginEntry.visible||pluginEntry.label!=='Charger un plug-in\u2026')issues.push('Global French plug-in loading button is not visible or reachable');
+const languageControls=['fr','en'].map(code=>({code,...controlEvidence(document.querySelector('[data-action="set-language"][data-value="'+code+'"]'))}));
+for(const control of languageControls)if(!control.visible||control.label!==control.code.toUpperCase()||control.pressed!==(control.code==='fr'?'true':'false'))
+  issues.push('Language control is not visible or has the wrong selection: '+control.code);
+if(Arrangia.i18n.getLanguage()!=='fr'||document.documentElement.lang!=='fr')issues.push('Native workspace no longer uses French');
 if(globalThis.__arrangiaEditorTestErrors?.length)issues.push(...globalThis.__arrangiaEditorTestErrors);
 return {tab,issues,viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},documentWidth:document.documentElement.scrollWidth,
   mainPanel:rect?{x:rect.x,y:rect.y,width:rect.width,height:rect.height}:null,
-  title:panel?.querySelector('h2')?.textContent,font:getComputedStyle(document.body).fontFamily};
+  title:panel?.querySelector('h2')?.textContent,font:getComputedStyle(document.body).fontFamily,pluginEntry,languageControls};
 )JS";
         evaluate (script, [this, tab, width, height, nativeBounds] (const juce::var& value)
         {
@@ -570,7 +720,7 @@ return {tab,issues,viewport:{width:innerWidth,height:innerHeight,dpr:devicePixel
             if (layoutIndex == 0 || layoutIndex == 15)
                 captureWindow (tab + "-" + juce::String (width) + "x" + juce::String (height) + ".png");
             ++layoutIndex;
-            if (layoutIndex == 16) setStage (Stage::writeStaleCache, "editor close and reopen persistence");
+            if (layoutIndex == 16) setStage (Stage::switchLanguage, "switching the real native interface from French to English");
             else setStage (Stage::selectLayout, "selecting next native workspace");
         });
     }
@@ -674,16 +824,16 @@ return {tab,issues,viewport:{width:innerWidth,height:innerHeight,dpr:devicePixel
         log ("OS capture " + evidence["filename"].toString() + ": " + evidence["status"].toString());
     }
 
-    juce::File output;
+    juce::File output, settingsDirectory;
     juce::var report;
     std::unique_ptr<ArrangiaAudioProcessor> processor;
     std::unique_ptr<TestWindow> window;
     juce::AudioProcessorEditor* editor = nullptr;
     juce::Component::SafePointer<juce::WebBrowserComponent> browser;
     Stage stage = Stage::handshake;
-    juce::String stageName;
+    juce::String stageName, previousSettingsDirectory, sessionBeforeLanguageSwitch;
     double started = 0.0, deadline = 0.0, nextPoll = 0.0, evaluationStarted = 0.0;
-    bool finished = false, evaluating = false;
+    bool finished = false, evaluating = false, settingsRedirected = false;
     int layoutIndex = 0, largeWidth = 1280, largeHeight = 850;
     juce::Rectangle<int> desktopUserArea;
     juce::BorderSize<int> nativeFrame;

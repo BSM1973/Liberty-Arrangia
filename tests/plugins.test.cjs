@@ -65,6 +65,7 @@ test('scan failures, missing instruments and unavailable editors remain actionab
   rack.update(snapshot({ piano: { status: 'missing', name: 'Saved Piano', error: 'Instrument is no longer installed.' } },
     { scanning: true, error: 'One instrument could not be scanned.' }));
   assert.equal(rack.request('host-plugins-scan').sent, false);
+  assert.equal(rack.request('host-plugin-load', { musician: 'piano', pluginId: catalog[0].id }).sent, false, 'keyboard/API load cannot bypass the disabled button during a scan');
   assert.equal(rack.getState().error, 'One instrument could not be scanned.');
   assert.equal(rack.getSlot('piano').status, 'missing');
   assert.equal(rack.request('host-plugin-editor', { musician: 'piano' }).sent, false);
@@ -125,4 +126,37 @@ test('hosted slots stay out of JSON sessions and routing enum remains compatible
     assert.ok(!errorDialog.includes('<script>evil()'));
     assert.ok(errorDialog.includes('&lt;script&gt;evil()&lt;/script&gt;'));
   } finally { A.plugins = previous; }
+});
+
+
+test('native scan progress, cancellation and diagnostics remain separate from musical state', () => {
+  const { rack, sent } = controller();
+  const state = snapshot({}, {
+    scanning: true, architecture: 'arm64', scan: { phase: 'scanning', completed: 3, total: 9, accepted: 2, rejected: 1, currentFile: '/plugins/Piano.vst3' },
+    searchPaths: ['/plugins'], catalogPersistence: { path: '/settings/catalog.json', loaded: true },
+    diagnostics: [{ code: 'scan-empty', message: '<script>scan()</script>', detail: 'Vendor text: é', path: '/plugins/Test.vst3', name: 'Test' }]
+  });
+  rack.update(state);
+  assert.equal(rack.request('host-plugins-cancel').sent, true);
+  assert.deepEqual(sent.at(-1), { action: 'host-plugins-cancel', payload: null });
+  assert.equal(rack.getState().scanning, true, 'sending Cancel does not claim that a native operation has finished');
+  const previous = A.plugins;
+  A.plugins = rack;
+  try {
+    const view = { musician: 'piano', query: '', format: 'all', diagnosticsOpen: true };
+    const html = A.renderPluginDialog(A.createInitialState(), view);
+    assert.match(html, /3 \/ 9 checked/);
+    assert.match(html, /&lt;script&gt;scan\(\)&lt;\/script&gt;/);
+    assert.ok(!html.includes('<script>scan()'));
+    const report = A.pluginDiagnosticReport();
+    assert.equal(report.architecture, 'arm64');
+    assert.equal(report.catalogPersistence.loaded, true);
+    assert.deepEqual(report.searchPaths, ['/plugins']);
+    assert.equal(report.scan.completed, 3);
+    assert.equal(report.diagnostics[0].detail, 'Vendor text: é');
+    assert.equal(report.state, undefined);
+  } finally { A.plugins = previous; }
+  rack.update(snapshot({}, { scanning: false, scan: { phase: 'cancelled', completed: 3, total: 9 } }));
+  assert.equal(rack.getState().scan.phase, 'cancelled');
+  assert.equal(rack.request('host-plugins-cancel').sent, false);
 });

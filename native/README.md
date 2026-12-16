@@ -1,4 +1,4 @@
-# ARRANGIA natif — version de développement 0.4.0
+# ARRANGIA natif — version de développement 0.5.0
 
 Cette version intègre l’interface ARRANGIA dans un instrument **Audio Unit, VST3 et Standalone**. Le processeur C++ synthétise les six musiciens et suit le transport de l’hôte. L’éditeur utilise les ressources HTML, JavaScript et polices embarquées dans le binaire ; aucun serveur web local ni téléchargement de l’interface n’est nécessaire.
 

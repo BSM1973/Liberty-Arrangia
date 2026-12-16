@@ -26,6 +26,9 @@ public:
     static constexpr int maximumStateBytesPerSlot = 32 * 1024 * 1024;
 
     HostedInstrumentRack();
+    // Alternate cache location for isolated native tests/hosts. An empty path
+    // selects ARRANGIA's per-user, per-architecture catalogue.
+    explicit HostedInstrumentRack (const juce::File& catalogueFile);
     ~HostedInstrumentRack();
 
     void prepare (double sampleRate, int maximumBlockSize);
@@ -51,6 +54,7 @@ public:
     // frontend-provided path. scanFile() is for the native FileChooser result.
     void scanDefaultLocations();
     void scanFile (const juce::File& selectedFile);
+    void cancelScan();
     void load (int slot, const juce::String& catalogueId);
     void remove (int slot);
     void setBypassed (int slot, bool bypassed);

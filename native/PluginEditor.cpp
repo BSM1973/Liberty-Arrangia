@@ -11,6 +11,37 @@
 
 namespace {
 constexpr int maximumTransferBytes = 8 * 1024 * 1024;
+juce::File settingsDirectory()
+{
+    const auto custom = juce::SystemStats::getEnvironmentVariable ("ARRANGIA_SETTINGS_DIRECTORY", {});
+    if (juce::File::isAbsolutePath (custom)) return juce::File (custom);
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+        .getChildFile ("Liberty Music Software/ARRANGIA");
+}
+juce::File preferencesFile()
+{
+    return settingsDirectory().getChildFile ("Preferences.json");
+}
+juce::String preferredLanguage()
+{
+    const auto file = preferencesFile();
+    if (file.existsAsFile() && file.getSize() <= 8192)
+    {
+        const auto value = juce::JSON::parse (file.loadFileAsString())["language"].toString();
+        if (value == "fr" || value == "en") return value;
+    }
+    return "fr";
+}
+bool savePreferredLanguage (const juce::String& language)
+{
+    const auto file = preferencesFile();
+    if (file.getParentDirectory().createDirectory().failed()) return false;
+    auto* settings = new juce::DynamicObject();
+    settings->setProperty ("version", 1); settings->setProperty ("language", language);
+    juce::TemporaryFile temporary (file);
+    return temporary.getFile().replaceWithText (juce::JSON::toString (juce::var (settings), false))
+        && temporary.overwriteTargetFileWithTemporary();
+}
 int musicianIndex (const juce::var& payload)
 {
     const auto id = payload["musician"].toString();
@@ -39,6 +70,7 @@ juce::WebBrowserComponent::Options ArrangiaAudioProcessorEditor::makeBrowserOpti
     auto* info = new juce::DynamicObject();
     info->setProperty ("standalone", processor.isStandalone());
     info->setProperty ("pluginHosting", true);
+    info->setProperty ("language", language);
    #ifdef JucePlugin_VersionString
     info->setProperty ("version", JucePlugin_VersionString);
    #else
@@ -59,8 +91,7 @@ juce::WebBrowserComponent::Options ArrangiaAudioProcessorEditor::makeBrowserOpti
             return juce::WebBrowserComponent::Resource { std::move (bytes), "text/html" };
         });
    #if JUCE_WINDOWS
-    const auto cache = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-        .getChildFile ("Liberty Music Software").getChildFile ("ARRANGIA").getChildFile ("WebView2");
+    const auto cache = settingsDirectory().getChildFile ("WebView2");
     cache.createDirectory();
     options = options.withBackend (juce::WebBrowserComponent::Options::Backend::webview2)
         .withWinWebView2Options (juce::WebBrowserComponent::Options::WinWebView2().withUserDataFolder (cache));
@@ -69,7 +100,7 @@ juce::WebBrowserComponent::Options ArrangiaAudioProcessorEditor::makeBrowserOpti
 }
 
 ArrangiaAudioProcessorEditor::ArrangiaAudioProcessorEditor (ArrangiaAudioProcessor& owner)
-    : AudioProcessorEditor (owner), processor (owner)
+    : AudioProcessorEditor (owner), processor (owner), language (preferredLanguage())
 {
     setOpaque (true);
     const auto options = makeBrowserOptions();
@@ -81,9 +112,7 @@ ArrangiaAudioProcessorEditor::ArrangiaAudioProcessorEditor (ArrangiaAudioProcess
     }
     else
     {
-        unavailable.setText ("ARRANGIA\nThe embedded interface could not start.\n"
-                             "On Windows, install the Microsoft Edge WebView2 Runtime and reopen the editor.\n"
-                             "The native audio processor remains available to the host.", juce::dontSendNotification);
+        refreshUnavailableLabel();
         unavailable.setJustificationType (juce::Justification::centred);
         unavailable.setColour (juce::Label::textColourId, juce::Colour (0xffe6d3bc));
         addAndMakeVisible (unavailable);
@@ -140,6 +169,18 @@ void ArrangiaAudioProcessorEditor::reportError (const juce::String& text)
     sendEvent ("arrangia:host-error", juce::var (message));
 }
 
+juce::String ArrangiaAudioProcessorEditor::localText (const char* french, const char* english) const
+{
+    return juce::String::fromUTF8 (language == "en" ? english : french);
+}
+
+void ArrangiaAudioProcessorEditor::refreshUnavailableLabel()
+{
+    unavailable.setText (localText (
+        u8"ARRANGIA\nL\u2019interface int\u00e9gr\u00e9e n\u2019a pas pu d\u00e9marrer.\nSous Windows, installez Microsoft Edge WebView2 Runtime puis rouvrez l\u2019interface.\nLe processeur audio natif reste disponible dans l\u2019h\u00f4te.",
+        "ARRANGIA\nThe embedded interface could not start.\nOn Windows, install the Microsoft Edge WebView2 Runtime and reopen the editor.\nThe native audio processor remains available to the host."), juce::dontSendNotification);
+}
+
 void ArrangiaAudioProcessorEditor::sendPlugins()
 {
     if (! browser || ! browser->isShowing()) return;
@@ -164,10 +205,26 @@ void ArrangiaAudioProcessorEditor::handleCommand (const juce::var& command)
         }
         if (action == "export-file") { exportFile (command["payload"]); return; }
         if (action == "import-session") { importSession(); return; }
+        if (action == "set-language")
+        {
+            const auto requested = command["payload"]["language"];
+            if (! requested.isString() || (requested.toString() != "fr" && requested.toString() != "en"))
+                throw std::invalid_argument ("Choose French or English for the interface.");
+            if (! savePreferredLanguage (requested.toString()))
+                throw std::runtime_error ("The interface language could not be saved. Check access to the ARRANGIA settings folder.");
+            language = requested.toString(); refreshUnavailableLabel();
+            return;
+        }
         if (action == "host-plugins-refresh") { sendPlugins(); return; }
         if (action == "host-plugins-scan")
         {
             processor.hostedInstruments().scanDefaultLocations();
+            sendPlugins();
+            return;
+        }
+        if (action == "host-plugins-cancel")
+        {
+            processor.hostedInstruments().cancelScan();
             sendPlugins();
             return;
         }
@@ -226,7 +283,9 @@ void ArrangiaAudioProcessorEditor::browsePlugin (int musician)
     const auto location = juce::File::getSpecialLocation (juce::File::globalApplicationsDirectory).getChildFile ("Common Files/VST3");
     const juce::String filter = "*.vst3";
    #endif
-    fileChooser = std::make_unique<juce::FileChooser> ("Add an installed instrument plug-in to the list", location, filter);
+    fileChooser = std::make_unique<juce::FileChooser> (localText (
+        "Choisir un instrument VST3/AU ou un dossier de plug-ins",
+        "Choose a VST3/AU instrument or a plug-in folder"), location, filter);
     const juce::Component::SafePointer<ArrangiaAudioProcessorEditor> safe (this);
     fileChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
                              | juce::FileBrowserComponent::canSelectDirectories,
@@ -249,7 +308,7 @@ void ArrangiaAudioProcessorEditor::exportFile (const juce::var& payload)
     if (fileChooser) { reportError ("Close the current file dialog first."); return; }
     const auto name = juce::File::createLegalFileName (payload.getProperty ("filename", juce::var()).toString());
     const auto encoded = payload.getProperty ("base64", juce::var()).toString();
-    if ((name != "ARRANGIA-session.json" && name != "ARRANGIA-arrangement.mid")
+    if ((name != "ARRANGIA-session.json" && name != "ARRANGIA-arrangement.mid" && name != "ARRANGIA-plugin-diagnostic.json")
         || encoded.length() > ((maximumTransferBytes + 2) / 3) * 4)
     {
         reportError ("The requested export is invalid or too large.");
@@ -264,7 +323,7 @@ void ArrangiaAudioProcessorEditor::exportFile (const juce::var& payload)
         reportError ("The export contains no valid data.");
         return;
     }
-    fileChooser = std::make_unique<juce::FileChooser> ("Save ARRANGIA file",
+    fileChooser = std::make_unique<juce::FileChooser> (localText ("Enregistrer le fichier ARRANGIA", "Save ARRANGIA file"),
         juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile (name),
         name.endsWith (".mid") ? "*.mid" : "*.json");
     const juce::Component::SafePointer<ArrangiaAudioProcessorEditor> safe (this);
@@ -287,7 +346,7 @@ void ArrangiaAudioProcessorEditor::exportFile (const juce::var& payload)
 void ArrangiaAudioProcessorEditor::importSession()
 {
     if (fileChooser) { reportError ("Close the current file dialog first."); return; }
-    fileChooser = std::make_unique<juce::FileChooser> ("Open ARRANGIA session",
+    fileChooser = std::make_unique<juce::FileChooser> (localText ("Ouvrir une session ARRANGIA", "Open ARRANGIA session"),
         juce::File::getSpecialLocation (juce::File::userDocumentsDirectory), "*.json");
     const juce::Component::SafePointer<ArrangiaAudioProcessorEditor> safe (this);
     fileChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,

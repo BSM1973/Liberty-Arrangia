@@ -4,23 +4,38 @@
 
 Reconstruction de l’interface d’après les huit captures de référence, en graphite, cuivre et ivoire. Le bandeau de session, le navigateur de styles et les six cartes de musiciens restent communs à tous les écrans. La résolution visuelle de référence est **1728 × 1138 pixels**.
 
-Le dépôt contient l’interface interactive, son modèle d’état, un **moteur de préécoute navigateur** et, depuis **0.3.0**, un **instrument natif AU / VST3 / Standalone**. Batterie, basse, piano, guitare, orgue et soliste sont synthétisés sans échantillons externes. Les moteurs ont été écrits pour ce projet : le code DSP et le projet PluginMaker d’origine n’ont pas été fournis.
+Le dépôt contient l’interface interactive, son modèle d’état, un **moteur de préécoute navigateur** et, depuis **0.3.0**, un **instrument natif AU / VST3 / Standalone**. Batterie, basse, piano, guitare, orgue et soliste sont synthétisés sans échantillons externes. Les moteurs ont été écrits pour ce projet : le code DSP du projet d’origine n’a pas été fourni.
 
 ## Utiliser le plugin natif
 
 Le workflow [Native AU VST3 and Standalone](https://github.com/BSM1973/Liberty-Arrangia/actions/workflows/native.yml) produit les archives macOS universelles **Intel + Apple Silicon** et Windows **x64** après les tests du moteur et du processeur. L’archive macOS contient l’Audio Unit, le VST3 et l’application autonome ; celle de Windows contient le VST3 et l’application autonome.
 
-Dans un DAW, charger ARRANGIA sur une piste instrument puis démarrer le transport de l’hôte. Le plugin suit sa position musicale et son tempo ; le moteur C++ continue de fonctionner lorsque l’éditeur est fermé. Dans l’application autonome, choisir le périphérique audio dans les réglages de l’application et utiliser **Play**.
+Dans un DAW, charger ARRANGIA sur une piste instrument puis démarrer le transport de l’hôte. Le plugin suit sa position musicale et son tempo ; le moteur C++ continue de fonctionner lorsque l’éditeur est fermé. Dans l’application autonome, choisir le périphérique audio dans les réglages de l’application et utiliser **Lecture**.
 
 Les binaires sont des versions de développement **sans signature de distribution ni notarisation**. Les dossiers d’installation, prérequis, commandes de compilation et périmètre des tests figurent dans [le guide natif](native/README.md).
+
+## Navigateur musical et langue — 0.5.0
+
+Le **français est actif au premier lancement**. Les boutons **FR / EN** restent
+visibles dans la navigation. Le choix est mémorisé indépendamment du morceau :
+charger une session ou un preset ne change pas la langue. Les noms personnels,
+accords et noms des plugins ne sont pas traduits.
+
+Le navigateur commun aux onglets **Styles** et **Sessions** présente dix familles
+musicales, les favoris et les sessions personnelles. Recherche sans distinction
+d’accents, filtres de tempo, métrique et ambiance, tris par nom, tempo et famille,
+nombre de résultats, description et grille d’accords aident à choisir.
+Un clic sélectionne un résultat ; **Charger ce style** ou **Charger cette session**
+applique le choix. Les flèches parcourent la liste et **Entrée** charge la sélection.
+Le navigateur compact de gauche partage la même sélection et les mêmes filtres.
 
 ## Ouvrir l’interface
 
 1. Télécharger le dépôt avec **Code → Download ZIP**, puis décompresser l’archive.
 2. Ouvrir **`dist/ARRANGIA.html`** dans un navigateur.
-3. Cliquer sur **Play** dans le bandeau pour entendre l’arrangement. **Stop** arrête la lecture et libère les notes.
+3. Cliquer sur **Lecture** dans le bandeau pour entendre l’arrangement. **Stop** arrête la lecture et libère les notes.
 4. Régler **Tempo / BPM**, modifier les accords et ajuster les niveaux ou les panoramiques. Le morceau boucle sur les mesures affichées.
-5. Enregistrer une session avec **Save**, ou utiliser les exports JSON et MIDI de **Settings**.
+5. Enregistrer une session avec **Enregistrer**, ou utiliser les exports JSON et MIDI de **Réglages**.
 
 Le fichier autonome comprend le JavaScript, les styles et les polices. Il fonctionne sans serveur et sans téléchargement de ressources. Les mêmes fichiers sont disponibles dans l’artefact du workflow **UI build and checks**.
 
@@ -28,16 +43,16 @@ Le fichier autonome comprend le JavaScript, les styles et les polices. Il foncti
 
 | Onglet | Contenu et interactions |
 | --- | --- |
-| **COMPOSE** | Grille d’accords, édition par mesure, sections, répétition, bibliothèque de progressions et Band Chemistry. |
-| **ARRANGE** | Structure jusqu’à 64 mesures, caractère de section, énergie et activation des six musiciens. |
-| **BAND** | Timbre et pattern par musicien, source, canal MIDI, octave, vélocité, tessiture et réglages de son. |
-| **PERFORMANCE** | Grille de 16 pas éditable, groove, dynamique, précision rythmique et complexité. |
+| **COMPOSER** | Grille d’accords, édition par mesure, sections, répétition, bibliothèque de progressions et Band Chemistry. |
+| **ARRANGER** | Structure jusqu’à 64 mesures, caractère de section, énergie et activation des six musiciens. |
+| **GROUPE** | Timbre et pattern par musicien, source, canal MIDI, octave, vélocité, tessiture et réglages de son. |
+| **JEU** | Grille de 16 pas éditable, groove, dynamique, précision rythmique et complexité. |
 | **STYLES** | Recherche, filtres, favoris et sélection parmi 50 configurations de style. |
-| **PRESETS** | Navigateur de 100 sessions, catégories, notes, favoris et snapshots personnels. |
-| **MIXER** | Master, largeur, tonalité, effets partagés et paramètres du musicien sélectionné. |
-| **SETTINGS** | Graine, transposition, voice leading, routage par musicien, export et import de l’état. |
+| **SESSIONS** | Navigateur de 100 sessions, catégories, notes, favoris et snapshots personnels. |
+| **MIXAGE** | Master, largeur, tonalité, effets partagés et paramètres du musicien sélectionné. |
+| **RÉGLAGES** | Graine, transposition, voice leading, routage par musicien, export et import de l’état. |
 
-Les **50 styles et 100 sessions sont des données de prévisualisation reconstruites**. Ils reprennent les noms et valeurs visibles dans les références lorsque ceux-ci sont disponibles ; ils ne constituent pas une récupération des banques originales PluginMaker.
+Les **50 styles et 100 sessions sont des données de prévisualisation reconstruites**. Ils reprennent les noms et valeurs visibles dans les références lorsque ceux-ci sont disponibles ; ils ne constituent pas une récupération des banques du projet d’origine.
 
 Les commandes Generate et Variation produisent des patterns déterministes. Freeze conserve les pas du musicien concerné. La préécoute lit ces mêmes pas, suit les accords de chaque mesure et respecte les musiciens activés dans chaque section. La hauteur des pas règle leur vélocité ; les notes des parties mélodiques sont choisies dans l’accord courant. La ligne Harmony est un repère de l’interface ; les accords se modifient dans Song Architect.
 
@@ -51,7 +66,7 @@ Le détail du fonctionnement sonore, des changements pendant la lecture et des l
 
 ## Sauvegarde et clavier
 
-Dans le navigateur, les réglages et snapshots sont conservés dans le stockage local lorsqu’il est disponible. Dans le plugin natif, chaque instance les enregistre dans l’état du projet DAW, avec sa partition compilée et ses paramètres. L’éditeur restaure cet état à son ouverture et ne lit pas le stockage d’une autre instance. L’export JSON de **Settings** permet aussi de conserver un fichier transportable, puis de le réimporter. Les exports et imports natifs ouvrent les boîtes de dialogue du système.
+Dans le navigateur, les réglages et snapshots sont conservés dans le stockage local lorsqu’il est disponible. Dans le plugin natif, chaque instance les enregistre dans l’état du projet DAW, avec sa partition compilée et ses paramètres. L’éditeur restaure cet état à son ouverture et ne lit pas le stockage d’une autre instance. L’export JSON de **Réglages** permet aussi de conserver un fichier transportable, puis de le réimporter. Les exports et imports natifs ouvrent les boîtes de dialogue du système.
 
 - **Tab / Maj + Tab** : parcourir les contrôles.
 - **Flèches gauche/droite, Home et End sur la navigation** : changer d’onglet.
@@ -102,6 +117,9 @@ Si Chromium est déjà installé, son chemin peut être fourni dans la variable 
 | `src/audio.js` | Synthèse, effets, planification audio, préécoute et rendu PCM. |
 | `src/native-session.js` | Partition pour le processeur C++, exprimée en temps musicaux. |
 | `src/native-host.js` | Pont local JUCE, restauration d’instance, transport et fichiers. |
+| `src/i18n.js` | Dictionnaires FR/EN, préférences et libellés sans modification des identifiants. |
+| `src/browser.js`, `src/browser.css` | Navigateur partagé : catégories, filtres, favoris, inspection et chargement. |
+| `src/plugins.js`, `src/plugins.css` | Choix des instruments natifs, catalogue et diagnostics. |
 | `src/controls.js` | Boutons, sélecteurs, champs et curseurs partagés. |
 | `src/panels.js` | Panneaux Band, Performance, Mixer et Settings. |
 | `src/app.js` | Structure commune, autres écrans et interactions. |
@@ -114,15 +132,16 @@ Si Chromium est déjà installé, son chemin peut être fourni dans la variable 
 
 ## Connexion au plugin
 
-### Instruments externes — 0.4.0
+### Instruments externes — 0.5.0
 
-Chaque musicien possède un bouton **Plugin…** qui ouvre le choix des instruments
-installés. Le moteur natif peut héberger un **VST3** par musicien sur Mac et
+Le bouton **Charger un plug-in…**, visible dans la barre du haut et dans chaque
+tranche, ouvre le choix des instruments installés. Choisir le musicien, analyser
+les plug-ins, sélectionner l’instrument puis cliquer sur **Charger pour…**. Le moteur natif peut héberger un **VST3** par musicien sur Mac et
 Windows, et un **Audio Unit** sur Mac. Le signal du plugin rejoint le fader, la
-balance, les départs d’effets et le master d’ARRANGIA. Le bouton **Open editor**
+balance, les départs d’effets et le master d’ARRANGIA. Le bouton **Ouvrir l’éditeur**
 ouvre l’interface de l’instrument chargé. Un emplacement vide conserve la
 synthèse interne ; un plugin absent, en chargement ou contourné reste silencieux.
-Le retour à la synthèse se fait explicitement avec **Use internal instrument**.
+Le retour à la synthèse se fait explicitement avec **Utiliser l’instrument interne**.
 
 Les états complets des instruments sont sauvegardés dans le projet natif du DAW.
 Les exports JSON et les snapshots d’arrangement restent des données musicales
