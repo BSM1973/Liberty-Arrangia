@@ -872,7 +872,18 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
             const juce::ScopedLock guard (metadataLock); ++scanCompleted;
         }
         catalogueDirty = true;
+        saveCatalogue();
+        scanGuardFile (item).deleteFile();
         revision.fetch_add (1);
+    }
+
+    // Persist the candidate before entering third-party code. A surviving
+    // marker means the previous scan did not finish (crash or forced quit).
+    juce::File scanGuardFile (const ScanItem& item) const
+    {
+        const auto key = item.format->getName() + "|" + item.identifier;
+        return catalogueFile.getSiblingFile (catalogueFile.getFileName() + ".scan-guard")
+            .getChildFile (juce::String::toHexString (key.hashCode64()) + ".pending");
     }
 
     void scanNext()
@@ -895,6 +906,27 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
             revision.fetch_add (1); return;
         }
         const auto item = *activeScanItem;
+        const auto marker = scanGuardFile (item);
+        if (marker.existsAsFile())
+        {
+            addDiagnostic ("scan-quarantined", "Plug-in excluded after an interrupted scan. Remove its scan guard only after updating the plug-in.",
+                           item.identifier, item.format->getName());
+            activeScanItem.reset();
+            { const juce::ScopedLock guard (metadataLock); ++scanCompleted; ++scanRejected; }
+            saveCatalogue();
+            revision.fetch_add (1);
+            return;
+        }
+        if (! marker.getParentDirectory().createDirectory().wasOk()
+            || ! marker.replaceWithText (item.format->getName() + "\n" + item.identifier))
+        {
+            addDiagnostic ("scan-guard-error", "Cannot save scan protection. Plug-in skipped for safety.",
+                           item.identifier, item.format->getName());
+            activeScanItem.reset();
+            { const juce::ScopedLock guard (metadataLock); ++scanCompleted; ++scanRejected; }
+            revision.fetch_add (1);
+            return;
+        }
         try
         {
             juce::PluginDescription candidate; candidate.fileOrIdentifier = item.identifier;
