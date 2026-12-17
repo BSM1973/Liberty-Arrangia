@@ -140,6 +140,9 @@ target_compile_definitions(ArrangiaPluginScanner PRIVATE
     JUCE_PLUGINHOST_AU=$<BOOL:${APPLE}> JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(ArrangiaPluginScanner PRIVATE
     juce::juce_audio_processors juce::juce_recommended_config_flags)
+if(APPLE)
+    target_link_libraries(ArrangiaPluginScanner PRIVATE "-framework CoreAudioKit")
+endif()
 add_dependencies(ARRANGIA_Standalone ArrangiaPluginScanner)
 add_custom_command(TARGET ARRANGIA_Standalone POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -254,7 +257,11 @@ if(BUILD_TESTING)
         JucePlugin_Build_Standalone=1
         JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
     target_link_libraries(ArrangiaHostedInstrumentTests PRIVATE ARRANGIA ArrangiaEmbeddedAssets)
-    add_dependencies(ArrangiaHostedInstrumentTests ArrangiaHostedFixture_VST3)
+    add_dependencies(ArrangiaHostedInstrumentTests ArrangiaHostedFixture_VST3 ArrangiaPluginScanner)
+    add_custom_command(TARGET ArrangiaHostedInstrumentTests POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<TARGET_FILE:ArrangiaPluginScanner>"
+            "$<TARGET_FILE_DIR:ArrangiaHostedInstrumentTests>/$<TARGET_FILE_NAME:ArrangiaPluginScanner>")
     set(arrangia_hosted_test_arguments
         --fixture-vst3 "$<GENEX_EVAL:$<TARGET_PROPERTY:ArrangiaHostedFixture_VST3,JUCE_PLUGIN_ARTEFACT_FILE>>"
         --output "${CMAKE_BINARY_DIR}/hosted-evidence")
