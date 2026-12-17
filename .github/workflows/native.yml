@@ -112,6 +112,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          for scanner in \
+            build/native/ARRANGIA_artefacts/Release/Standalone/ARRANGIA.app/Contents/MacOS/ArrangiaPluginScanner \
+            build/native/ArrangiaHostedInstrumentTests_artefacts/Release/ArrangiaHostedInstrumentTests.app/Contents/MacOS/ArrangiaPluginScanner; do
+            test -f "$scanner"
+            codesign --force --sign - "$scanner"
+            codesign --verify --strict --verbose=2 "$scanner"
+          done
           for bundle in \
             build/native/ARRANGIA_artefacts/Release/AU/ARRANGIA.component \
             build/native/ARRANGIA_artefacts/Release/VST3/ARRANGIA.vst3 \
