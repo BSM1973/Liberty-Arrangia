@@ -130,6 +130,22 @@ target_link_libraries(ARRANGIA
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
 
+juce_add_console_app(ArrangiaPluginScanner
+    PRODUCT_NAME "ArrangiaPluginScanner"
+    NEEDS_CURL FALSE
+    NEEDS_WEB_BROWSER FALSE)
+target_sources(ArrangiaPluginScanner PRIVATE native/PluginScannerMain.cpp)
+target_compile_definitions(ArrangiaPluginScanner PRIVATE
+    JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_VST=0
+    JUCE_PLUGINHOST_AU=$<BOOL:${APPLE}> JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(ArrangiaPluginScanner PRIVATE
+    juce::juce_audio_processors juce::juce_recommended_config_flags)
+add_dependencies(ARRANGIA_Standalone ArrangiaPluginScanner)
+add_custom_command(TARGET ARRANGIA_Standalone POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "$<TARGET_FILE:ArrangiaPluginScanner>"
+        "$<TARGET_FILE_DIR:ARRANGIA_Standalone>/$<TARGET_FILE_NAME:ArrangiaPluginScanner>")
+
 if(BUILD_TESTING)
     # Link the same shared processor implementation as the plugin wrappers.
     # No editor or audio device is opened by this console test executable.
