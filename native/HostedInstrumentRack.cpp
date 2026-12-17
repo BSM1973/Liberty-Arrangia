@@ -705,6 +705,7 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
 
     void finishScan (bool cancelled)
     {
+        if (scanProcess != nullptr) { scanProcess->kill(); scanProcess.reset(); scanOutput.deleteFile(); }
         scanning.store (false);
         activeScanItem.reset();
         scanBusy = false;
@@ -889,6 +890,7 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
     void scanNext()
     {
         if (! scanning.load() || scanBusy) return;
+        if (scanProcess != nullptr) { pollScanner(); return; }
         if (directoryCursor != nullptr || ! discoveryDirectories.empty())
         {
             discoverNext(); return;
@@ -927,49 +929,55 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
             revision.fetch_add (1);
             return;
         }
-        try
+        auto executable = juce::File::getSpecialLocation (juce::File::currentExecutableFile)
+            .getSiblingFile ("ArrangiaPluginScanner"
+#if JUCE_WINDOWS
+                             ".exe"
+#endif
+            );
+        scanOutput = juce::File::createTempFile (".xml");
+        scanProcess = std::make_unique<juce::ChildProcess>();
+        if (! executable.existsAsFile() || ! scanProcess->start (juce::StringArray {
+                executable.getFullPathName(), item.format->getName(), item.identifier,
+                scanOutput.getFullPathName() }, 0))
         {
-            juce::PluginDescription candidate; candidate.fileOrIdentifier = item.identifier;
-            candidate.pluginFormatName = item.format->getName();
-            if (item.format->requiresUnblockedMessageThreadDuringCreation (candidate))
+            scanProcess.reset(); scanOutput.deleteFile();
+            juce::OwnedArray<juce::PluginDescription> empty;
+            acceptScanResults (item, empty, "Independent scanner unavailable.");
+            return;
+        }
+        scanStarted = juce::Time::getMillisecondCounter();
+    }
+
+    void pollScanner()
+    {
+        if (scanProcess == nullptr || ! activeScanItem.has_value()) return;
+        const bool timeout = juce::Time::getMillisecondCounter() - scanStarted > 30000u;
+        if (scanProcess->isRunning() && ! timeout) return;
+        if (timeout) scanProcess->kill();
+        const auto item = *activeScanItem;
+        const auto xml = timeout ? nullptr : juce::parseXML (scanOutput);
+        const bool success = ! timeout && scanProcess->getExitCode() == 0
+            && xml != nullptr && xml->hasTagName ("SCANRESULT");
+        scanProcess.reset(); scanOutput.deleteFile();
+        juce::OwnedArray<juce::PluginDescription> found;
+        if (success)
+        {
+            for (auto* child : xml->getChildIterator())
             {
-                scanBusy = true;
-                const auto token = scanGeneration;
-                const auto weak = weak_from_this();
-                formats.createPluginInstanceAsync (candidate, sampleRate.load(), capacity.load(),
-                    [weak, token, item] (std::unique_ptr<juce::AudioPluginInstance> instance, const juce::String& reason)
-                    {
-                        const auto rack = weak.lock();
-                        if (rack == nullptr || rack->shuttingDown.load() || rack->scanGeneration != token || ! rack->scanning.load()) return;
-                        juce::OwnedArray<juce::PluginDescription> found;
-                        juce::String diagnostic = reason;
-                        try
-                        {
-                            if (instance != nullptr)
-                            {
-                                auto description = std::make_unique<juce::PluginDescription>();
-                                instance->fillInPluginDescription (*description);
-                                found.add (description.release());
-                            }
-                        }
-                        catch (...) { diagnostic = "The plug-in scanner raised a native exception."; }
-                        rack->acceptScanResults (item, found, diagnostic);
-                    });
-                return;
+                auto description = std::make_unique<juce::PluginDescription>();
+                if (description->loadFromXml (*child)) found.add (description.release());
             }
-            juce::OwnedArray<juce::PluginDescription> found;
-            item.format->findAllTypesForFile (found, item.identifier);
             acceptScanResults (item, found);
         }
-        catch (const std::exception& exception)
+        else
         {
-            juce::OwnedArray<juce::PluginDescription> empty;
-            acceptScanResults (item, empty, juce::String::fromUTF8 (exception.what()));
-        }
-        catch (...)
-        {
-            juce::OwnedArray<juce::PluginDescription> empty;
-            acceptScanResults (item, empty, "The plug-in scanner raised a native exception.");
+            addDiagnostic ("scan-quarantined", timeout ? "Plug-in scan timed out." : "Independent scanner crashed.",
+                           item.identifier, item.format->getName());
+            activeScanItem.reset();
+            { const juce::ScopedLock guard (metadataLock); ++scanCompleted; ++scanRejected; }
+            saveCatalogue();
+            revision.fetch_add (1);
         }
     }
 
@@ -1462,6 +1470,9 @@ struct HostedInstrumentRack::Impl final : juce::Timer, std::enable_shared_from_t
     int lastNotifiedLatency = -1;
     std::vector<ScanItem> scanItems;
     std::optional<ScanItem> activeScanItem;
+    std::unique_ptr<juce::ChildProcess> scanProcess;
+    juce::File scanOutput;
+    juce::uint32 scanStarted = 0;
     std::set<juce::String> scanSeen, visitedDirectories;
     std::deque<juce::File> discoveryDirectories;
     std::unique_ptr<juce::RangedDirectoryIterator> directoryCursor;
