@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "PluginEditor.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 #include <algorithm>
 #include <array>
@@ -479,6 +480,14 @@ private:
         {
             if (now - evaluationStarted > evaluationTimeoutMs) fail ("The native evaluateJavascript callback did not return within 25 seconds.");
             return;
+        }
+        // Do not submit ExecuteScript before the production page has sent
+        // its ready message. WebView2 may otherwise lose the initial callback.
+        if (stage == Stage::handshake || stage == Stage::reopenHandshake)
+        {
+            const auto* nativeEditor = dynamic_cast<const ArrangiaAudioProcessorEditor*> (editor);
+            if (nativeEditor == nullptr) { fail ("Unexpected native editor type."); return; }
+            if (! nativeEditor->isEmbeddedPageReady()) return;
         }
         if (now < nextPoll) return;
         nextPoll = now + 100.0;
