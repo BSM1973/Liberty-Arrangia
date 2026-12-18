@@ -4,7 +4,7 @@
 
   const words = {
     fr: {
-      'browser.title': 'NAVIGATEUR MUSICAL', 'browser.library': 'BIBLIOTHÈQUE',
+      'browser.tags': 'Tags', 'browser.anyTag': 'Tous les tags', 'browser.title': 'NAVIGATEUR PRO', 'browser.library': 'BIBLIOTHÈQUE',
       'browser.styles': 'Styles', 'browser.sessions': 'Sessions', 'browser.all': 'Tout',
       'browser.favorites': 'Favoris', 'browser.snapshots': 'Mes sessions',
       'browser.families': 'FAMILLES MUSICALES', 'browser.allFamilies': 'Toutes les familles',
@@ -43,7 +43,7 @@
       'browser.selectedNotLoaded': 'Sélectionnez puis chargez pour modifier l’arrangement.'
     },
     en: {
-      'browser.title': 'MUSICAL BROWSER', 'browser.library': 'LIBRARY',
+      'browser.tags': 'Tags', 'browser.anyTag': 'All tags', 'browser.title': 'PRO BROWSER', 'browser.library': 'LIBRARY',
       'browser.styles': 'Styles', 'browser.sessions': 'Sessions', 'browser.all': 'All',
       'browser.favorites': 'Favorites', 'browser.snapshots': 'My sessions',
       'browser.families': 'MUSICAL FAMILIES', 'browser.allFamilies': 'All families',
@@ -91,7 +91,7 @@
   const modes = ['styles', 'sessions'];
   const sorts = ['recommended', 'name', 'tempo-asc', 'tempo-desc', 'family'];
   const families = () => [...new Set(A.STYLES.map(style => style.genre))];
-  const blankFilters = () => ({ query: '', genre: 'all', tempo: 'all', meter: 'all', mood: 'all', collection: 'all', sort: 'recommended', selectedId: null });
+  const blankFilters = () => ({ query: '', genre: 'all', tempo: 'all', meter: 'all', mood: 'all', tag: 'all', collection: 'all', sort: 'recommended', selectedId: null });
   const fold = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().replace(/[’‘]/g, "'").trim();
   const favoriteIds = (state, mode) => mode === 'styles' ? state.favoriteStyles || [] : state.favoritePresets || [];
 
@@ -112,9 +112,10 @@
         description, chords, personal, favorite: favorites.has(item.id), index,
         loaded: item.id === (mode === 'styles' ? state.styleId : state.presetId), item
       };
+      entry.tags = [...new Set([entry.genre, entry.mood, entry.group, entry.meter, ...(Array.isArray(item.tags) ? item.tags : [])].filter(value => typeof value === 'string' && value.trim()))];
       entry.search = fold([entry.name, entry.genre, dataLabel(entry.genre, 'genres'), entry.mood,
         dataLabel(entry.mood, 'moods'), entry.group, dataLabel(entry.group, 'factorygroups'),
-        entry.description, item.description, entry.styleName, entry.bpm, entry.meter, chords.join(' ')].join(' '));
+        entry.description, item.description, entry.styleName, entry.bpm, entry.meter, entry.tags.join(' '), chords.join(' ')].join(' '));
       return entry;
     });
   }
@@ -129,6 +130,7 @@
     }
     if (omit !== 'meter' && filters.meter !== 'all' && filters.meter !== entry.meter) return false;
     if (omit !== 'mood' && filters.mood !== 'all' && filters.mood !== entry.mood) return false;
+    if (omit !== 'tag' && filters.tag && filters.tag !== 'all' && !entry.tags.includes(filters.tag)) return false;
     if (omit !== 'collection' && filters.collection === 'favorites' && !entry.favorite) return false;
     if (omit !== 'collection' && filters.collection === 'snapshots' && !entry.personal) return false;
     return true;
@@ -146,7 +148,7 @@
     });
   }
 
-  const filterCount = filters => ['query', 'genre', 'tempo', 'meter', 'mood', 'collection'].filter(key => key === 'query' ? Boolean(filters.query.trim()) : filters[key] !== 'all').length;
+  const filterCount = filters => ['query', 'genre', 'tempo', 'meter', 'mood', 'tag', 'collection'].filter(key => key === 'query' ? Boolean(filters.query.trim()) : filters[key] !== 'all').length;
 
   A.createMusicalBrowser = function createMusicalBrowser(store, options = {}) {
     if (!store?.getState || !store?.applyStyle || !store?.loadPreset) throw new TypeError('A session store is required.');
@@ -178,6 +180,7 @@
         genre: ['all', ...families()], tempo: ['all', 'slow', 'medium', 'fast'],
         meter: ['all', ...new Set(A.STYLES.map(style => style.meter)), ...new Set((store.getState().snapshots || []).map(item => item.state.meter))],
         mood: ['all', ...new Set(A.STYLES.map(style => style.mood))],
+        tag: ['all', ...new Set(entriesFor(store.getState(), mode).flatMap(entry => entry.tags))],
         collection: mode === 'styles' ? ['all', 'favorites'] : ['all', 'favorites', 'snapshots'], sort: sorts
       };
       if (key === 'query') value = String(value).slice(0, 200);
@@ -305,6 +308,7 @@
         + '<h3 class="browser-detail-title">' + esc(entry.name) + '</h3>'
         + '<p class="browser-detail-family">' + esc(dataLabel(entry.genre, 'genres')) + ' · ' + esc(dataLabel(entry.mood, 'moods')) + '</p>'
         + '<div class="browser-facts"><div><strong>' + entry.bpm + '</strong><small>BPM</small></div><div><strong>' + esc(entry.meter) + '</strong><small>' + esc(t('meter')) + '</small></div>' + (!isStyle ? '<div><strong>' + entry.chords.length + '</strong><small>' + esc(t('bars', { count: '' }).trim()) + '</small></div>' : '') + '</div>'
+        + '<div class="browser-tags">' + entry.tags.map(tag => action(current.mode, 'tag', tag, esc(dataLabel(tag, 'moods')), 'browser-tag' + (current.filters.tag === tag ? ' active' : ''), ' aria-pressed="' + (current.filters.tag === tag) + '"')).join('') + '</div>'
         + '<p class="browser-detail-description">' + esc(entry.description) + '</p>'
         + (!isStyle ? '<div class="browser-chords"><p class="browser-kicker">' + esc(t('progression')) + '</p><div>' + entry.chords.slice(0, 8).map(chord => '<span>' + esc(chord) + '</span>').join('') + (entry.chords.length > 8 ? '<span class="browser-more-chords">' + esc(t('moreBars', { count: entry.chords.length - 8 })) + '</span>' : '') + '</div><p class="browser-style-link">' + esc(t('style')) + '<strong>' + esc(entry.styleName) + '</strong></p>' : '')
         + '<div class="browser-load-actions">' + action(current.mode, 'load', entry.id, esc(t(isStyle ? 'loadStyle' : 'loadSession')), 'primary browser-load')
@@ -347,7 +351,8 @@
         + selectFilter(mode, 'page', 'tempo', t('tempo'), [{ value: 'all', label: t('anyTempo') }, { value: 'slow', label: t('slow') }, { value: 'medium', label: t('medium') }, { value: 'fast', label: t('fast') }], f.tempo)
         + selectFilter(mode, 'page', 'meter', t('meter'), [{ value: 'all', label: t('anyMeter') }, ...[...new Set(entriesFor(state, mode).map(entry => entry.meter))].map(value => ({ value, label: value }))], f.meter)
         + selectFilter(mode, 'page', 'mood', t('mood'), [{ value: 'all', label: t('anyMood') }, ...labelOptions([...new Set(A.STYLES.map(style => style.mood))])], f.mood)
-        + '</div><div class="browser-results-toolbar"><span class="browser-result-count" aria-live="polite">' + esc(t(current.entries.length === 1 ? 'result' : 'results', { count: current.entries.length })) + '</span>'
+        + '</div>' + selectFilter(mode, 'page', 'tag', t('tags'), [{ value: 'all', label: t('anyTag') }, ...[...new Set(entriesFor(state, mode).flatMap(entry => entry.tags))].sort().map(value => ({ value, label: dataLabel(value, 'moods') }))], f.tag)
+        + '<div class="browser-results-toolbar"><span class="browser-result-count" aria-live="polite">' + esc(t(current.entries.length === 1 ? 'result' : 'results', { count: current.entries.length })) + '</span>'
         + selectFilter(mode, 'page', 'sort', t('sort'), ['recommended', 'nameAsc', 'tempoAsc', 'tempoDesc', 'familySort'].map((key, index) => ({ value: sorts[index], label: t(key) })), f.sort, 'browser-sort')
         + action(mode, 'reset', '', icon('refresh') + '<span>' + esc(t('reset')) + '</span>', 'browser-reset', ' title="' + esc(t('resetLabel')) + '" aria-label="' + esc(t('resetLabel')) + '"' + (!current.changed ? ' disabled' : '')) + '</div>'
         + resultList(current, 'page') + '<p class="browser-keyboard-hint">' + esc(t('keyboard')) + '</p></div>' + inspector(current) + '</div></section>';
@@ -371,6 +376,7 @@
           else if (actionName === 'select') selectEntry(mode, value);
           else if (actionName === 'load') load(mode, value);
           else if (actionName === 'favorite') toggleFavorite(mode, value);
+          else if (actionName === 'tag') setFilter(mode, 'tag', ui[mode].tag === value ? 'all' : value);
           else if (actionName === 'collection' || actionName === 'genre') setFilter(mode, actionName, value);
           else if (actionName === 'reset') reset(mode);
           else if (actionName === 'clear-query') setFilter(mode, 'query', '');
