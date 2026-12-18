@@ -678,9 +678,12 @@ return result;
         put (nativeBounds, "browser", rectangle (browser->getBounds()));
         put (nativeBounds, "windowOnScreen", rectangle (window->getScreenBounds()));
         put (report, "lastNativeBounds", nativeBounds);
+        auto expectedBrowserBounds = editor->getLocalBounds();
+        if (processor->isStandalone()) expectedBrowserBounds.removeFromTop (30);
+        put (nativeBounds, "expectedBrowser", rectangle (expectedBrowserBounds));
         if (editor->getWidth() < 960 || editor->getHeight() < 640
             || editor->getWidth() != width || editor->getHeight() != height
-            || browser->getBounds() != editor->getLocalBounds())
+            || browser->getBounds() != expectedBrowserBounds)
         { fail ("The settled editor/browser bounds do not match the desktop-fitting target or violate the 960 x 640 minimum."); return; }
         const auto tab = juce::String (tabs[static_cast<std::size_t> (layoutIndex % 8)]);
         const auto script = "const expectedWidth=" + juce::String (browser->getWidth()) + ",expectedHeight=" + juce::String (browser->getHeight())
