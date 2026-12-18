@@ -219,7 +219,9 @@ jobs:
           cp native/README.md "$stage/INSTALLATION.md"
           cp qa/deps/JUCE/LICENSE.md "$stage/JUCE-LICENSE.md"
           cp assets/FONT-LICENSE.txt "$stage/Inter-FONT-LICENSE.txt"
+          test -f "$stage/ARRANGIA.app/Contents/MacOS/ArrangiaPluginScanner"
           ditto -c -k --sequesterRsrc --keepParent "$stage" "artifacts/ARRANGIA-${version}-macOS-universal-unsigned-development.zip"
+          shasum -a 256 "artifacts/ARRANGIA-${version}-macOS-universal-unsigned-development.zip"
       - name: Package Windows development binaries
         if: runner.os == 'Windows'
         shell: pwsh
@@ -232,10 +234,14 @@ jobs:
           if (!(Test-Path $vst3) -or !(Test-Path $exe)) { throw "A native output is missing." }
           Copy-Item $vst3 $stage -Recurse
           Copy-Item $exe $stage
+          $scanner = "build/native/ARRANGIA_artefacts/Release/Standalone/ArrangiaPluginScanner.exe"
+          if (!(Test-Path $scanner)) { throw "Independent scanner missing." }
+          Copy-Item $scanner $stage
           Copy-Item native/README.md "$stage/INSTALLATION.md"
           Copy-Item qa/deps/JUCE/LICENSE.md "$stage/JUCE-LICENSE.md"
           Copy-Item assets/FONT-LICENSE.txt "$stage/Inter-FONT-LICENSE.txt"
           Compress-Archive -Path "$stage/*" -DestinationPath "artifacts/ARRANGIA-$version-Windows-x64-unsigned-development.zip"
+          Get-FileHash "artifacts/ARRANGIA-$version-Windows-x64-unsigned-development.zip" -Algorithm SHA256
       - name: Archive the macOS test instrument separately from product binaries
         if: runner.os == 'macOS'
         shell: bash
