@@ -15,6 +15,7 @@ public:
     ~ArrangiaAudioProcessorEditor() override;
     void paint (juce::Graphics&) override;
     void resized() override;
+    bool isEmbeddedPageReady() const noexcept { return pageReady; }
 
 private:
     class EmbeddedBrowser;
