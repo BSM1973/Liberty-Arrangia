@@ -37,6 +37,8 @@ private:
     std::unique_ptr<EmbeddedBrowser> browser;
     std::unique_ptr<juce::FileChooser> fileChooser;
     juce::Label unavailable;
+    juce::TextButton fullscreenButton;
+    void toggleFullscreen();
     std::uint64_t lastRevision = 0;
     std::uint64_t lastPluginRevision = 0;
     juce::int64 acknowledgedRevision = 0;
