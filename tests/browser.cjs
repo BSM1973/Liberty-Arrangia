@@ -309,7 +309,7 @@ async function run() {
   assert.equal(await page.locator(browserRows).count(), 1);
   const browserBeforeLanguage = await page.evaluate(() => ({ filters: Arrangia.browser.getView('styles').filters, state: Arrangia.store.getState() }));
   await page.evaluate(() => Arrangia.i18n.setLanguage('en'));
-  assert.match(await page.locator('.styles-panel .panel-heading h2').innerText(), /MUSICAL BROWSER/);
+  assert.match(await page.locator('.styles-panel .panel-heading h2').innerText(), /PRO BROWSER/);
   assert.equal(await page.locator('#browser-page-styles-query').inputValue(), 'Velvet Swing');
   assert.deepEqual(await page.evaluate(() => Arrangia.browser.getView('styles').filters), browserBeforeLanguage.filters);
   assert.deepEqual(await page.evaluate(() => Arrangia.store.getState()), browserBeforeLanguage.state);
