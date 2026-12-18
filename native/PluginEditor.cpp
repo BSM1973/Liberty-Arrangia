@@ -117,6 +117,13 @@ ArrangiaAudioProcessorEditor::ArrangiaAudioProcessorEditor (ArrangiaAudioProcess
         unavailable.setColour (juce::Label::textColourId, juce::Colour (0xffe6d3bc));
         addAndMakeVisible (unavailable);
     }
+    if (processor.isStandalone())
+    {
+        fullscreenButton.setButtonText (localText ("Plein écran", "Full screen"));
+        fullscreenButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff704a32));
+        fullscreenButton.onClick = [this] { toggleFullscreen(); };
+        addAndMakeVisible (fullscreenButton);
+    }
     setResizable (true, true);
     setResizeLimits (960, 640, 2560, 1700);
     setSize (1280, 850);
@@ -142,8 +149,26 @@ void ArrangiaAudioProcessorEditor::paint (juce::Graphics& graphics)
 
 void ArrangiaAudioProcessorEditor::resized()
 {
-    if (browser) browser->setBounds (getLocalBounds());
-    unavailable.setBounds (getLocalBounds().reduced (28));
+    auto area = getLocalBounds();
+    if (processor.isStandalone())
+    {
+        auto toolbar = area.removeFromTop (30);
+        fullscreenButton.setBounds (toolbar.removeFromRight (150).reduced (3));
+    }
+    if (browser) browser->setBounds (area);
+    unavailable.setBounds (area.reduced (28));
+}
+
+void ArrangiaAudioProcessorEditor::toggleFullscreen()
+{
+    if (! processor.isStandalone()) return;
+    if (auto* peer = getPeer())
+    {
+        const bool entering = ! peer->isFullScreen();
+        peer->setFullScreen (entering);
+        fullscreenButton.setButtonText (entering ? localText ("Quitter le plein écran", "Exit full screen")
+                                                : localText ("Plein écran", "Full screen"));
+    }
 }
 
 void ArrangiaAudioProcessorEditor::sendEvent (const juce::Identifier& name, const juce::var& value)
